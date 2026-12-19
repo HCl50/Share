@@ -2,6 +2,7 @@
 /** @var array $settings */
 /** @var array $models */
 /** @var array|null $auxModel */
+/** @var array $version */
 ?>
 <?php \App\Core\View::partial('partials/head', ['title' => '设置', 'theme' => $theme, 'csrf' => $csrf, 'adminScripts' => true, 'page' => 'settings']); ?>
 <?php \App\Core\View::partial('partials/admin_nav', ['active' => 'settings']); ?>
@@ -12,6 +13,28 @@
   <?php foreach (($flashes ?? []) as $flash): ?>
     <div class="flash <?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
   <?php endforeach; ?>
+
+  <section class="card" id="update-card">
+    <h2>版本与更新</h2>
+    <p class="hint" style="margin-bottom:12px">
+      当前运行提交：<span class="commit-chip" id="current-commit"><?= e($version['commit'] !== '' ? $version['commit'] : '未知') ?></span>
+      <?php if (!empty($version['branch'])): ?><span class="badge"><?= e($version['branch']) ?></span><?php endif; ?>
+      <?php if (!empty($version['subject'])): ?><span class="hint"> · <?= e($version['subject']) ?></span><?php endif; ?>
+    </p>
+    <p class="hint" style="margin-bottom:12px">
+      「检查更新」会执行 <code>bin/update.sh</code>，从 GitHub 的 <code>main</code> 分支拉取并覆盖代码；
+      <code>.env</code>、<code>storage/</code> 等本地文件不会被覆盖。
+    </p>
+    <?php if (empty($version['can_update'])): ?>
+      <div class="flash error" style="margin-bottom:0"><?= e($version['reason']) ?></div>
+    <?php else: ?>
+      <div class="card-actions" style="margin-top:0">
+        <button class="btn btn-primary" id="check-update" type="button">检查更新</button>
+      </div>
+    <?php endif; ?>
+    <div id="update-result" style="display:none;margin-top:12px"></div>
+    <pre id="update-log" class="update-log" style="display:none"></pre>
+  </section>
 
   <section class="card">
     <h2>System Prompt

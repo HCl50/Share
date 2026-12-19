@@ -94,8 +94,8 @@ mysql -uroot -p ai_chat < migrations/001_init.sql
 # 5) 初始化密码（会再次确认建表）
 php bin/setup.php
 
-# 6) 目录权限
-chown -R www-data:www-data storage
+# 6) 目录权限（PHP-FPM 用户需对仓库有写权限，在线更新才能覆盖代码）
+chown -R www-data:www-data /var/www/ai-chat
 chmod -R 775 storage
 chmod 640 .env
 
@@ -169,6 +169,32 @@ php -S localhost:8000 -t public
 ```
 
 本机 `localhost` 允许 http 下使用通行密钥；公网 http 只能密码登录。
+
+### 2.3 在线更新（设置 → 检查更新）
+
+设置页「版本与更新」会显示当前运行的提交（7 位短哈希，例如 `e51df52`），点击「检查更新」会请求 `POST /admin/settings/update`，由 PHP 以 `proc_open` 调用 `bin/update.sh`：
+
+1. `git fetch --prune origin main`；
+2. `git checkout -f -B main origin/main`，覆盖 Git 追踪的代码文件；
+3. `.env` 先备份、更新后校验并恢复，**绝不会被覆盖**；
+4. **不执行 `git clean`**，`storage/`、`vendor/`、`.uploads/` 等未跟踪文件保留；
+5. 仅当 `composer.lock` 变化或 `vendor/` 缺失时尝试 `composer install`，失败只记录警告；
+6. 若 `migrations/` 有变化会在日志里提示手动执行新迁移；
+7. 最后写入 `storage/logs/update-*.log` 并在页面展示结果。
+
+更新后需要点击页面上的「刷新页面」（或手动刷新）加载新的 PHP 代码；也可以直接在服务器手动执行：
+
+```bash
+cd /var/www/ai-chat
+bash bin/update.sh
+```
+
+前提：
+
+- 服务器已安装 `git`、`bash`，PHP 未禁用 `proc_open`（若被禁用，设置页会给出提示，改用上面的手动命令）；
+- PHP-FPM 用户（如 `www-data`）对项目目录和 `.git/` 有写权限（见部署步骤 6）；
+- 服务器能访问 GitHub；公开仓库直接拉取，私有仓库请提前在服务器上配置好凭据 / deploy key；
+- 更新日志同时输出到 `storage/logs/update-*.log`；同一时间只允许一个更新任务（文件锁）。
 
 ---
 
@@ -268,7 +294,7 @@ src/
   Admin/                    Settings/Model/Memory/Theme/Stats/Passkey/Auth/Chat Controller
 views/                      login setup chat admin/*
 migrations/001_init.sql
-bin/                        setup.php reset-password.php
+bin/                        setup.php reset-password.php update.sh（在线更新）
 storage/                    logs/ sessions/（Nginx 禁访）
 ```
 
@@ -299,6 +325,9 @@ storage/                    logs/ sessions/（Nginx 禁访）
 
 **Q：为什么没用 `openai-php/client`？**
 流式需要逐字节拿到 delta 并立刻 flush，直接用 cURL 的 `WRITEFUNCTION` 才能保证首字延迟；`composer.json` 只保留实际运行所需的依赖。
+
+**Q：点「检查更新」提示无法更新？**
+多数是服务器禁用了 `proc_open`，或 PHP-FPM 用户对项目目录 / `.git` 没有写权限。按上面的「在线更新」说明处理，或直接登录服务器执行 `bash bin/update.sh`。
 
 ---
 

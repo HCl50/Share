@@ -12,6 +12,7 @@ use App\Core\DB;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\Sodium;
+use App\Core\Updater;
 use App\Core\View;
 use App\Model\ModelRepo;
 
@@ -32,8 +33,24 @@ class SettingsController
             'apiKeyMasked' => $apiKeyMasked,
             'attempts' => RateLimiter::recent(50),
             'passkeyCount' => (int) DB::scalar('SELECT COUNT(*) FROM webauthn_credentials'),
+            'version' => Updater::info(),
             'theme' => $this->themePayload($settings),
         ]);
+    }
+
+    /** 触发 bin/update.sh 从 GitHub 拉取并覆盖更新（.env、storage 等本地文件受保护） */
+    public function update()
+    {
+        OwnerAuth::requireLogin();
+        // 更新可能耗时较长，先释放 session 锁，避免阻塞同一会话的其它请求
+        Session::close();
+        $result = Updater::runUpdate();
+        app_log('update', (!empty($result['ok']) ? '在线更新：' : '在线更新失败：') . (string) ($result['message'] ?? ''), [
+            'old' => isset($result['old_commit']) ? $result['old_commit'] : '',
+            'new' => isset($result['new_commit']) ? $result['new_commit'] : '',
+            'updated' => !empty($result['updated']),
+        ]);
+        Response::json($result);
     }
 
     public function saveSystemPrompt()

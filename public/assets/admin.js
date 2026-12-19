@@ -661,8 +661,55 @@
   }
 
   // ---------------------------------------------------------------
+  // 设置：在线更新（触发 bin/update.sh）
+  // ---------------------------------------------------------------
+  function initSettings() {
+    var btn = document.getElementById('check-update');
+    if (!btn) { return; }
+    var resultBox = document.getElementById('update-result');
+    var logBox = document.getElementById('update-log');
+    var commitEl = document.getElementById('current-commit');
+
+    btn.addEventListener('click', async function () {
+      btn.disabled = true;
+      var label = btn.textContent;
+      btn.textContent = '正在检查更新…';
+      resultBox.style.display = 'block';
+      resultBox.className = 'flash';
+      resultBox.textContent = '正在从 GitHub 拉取更新，请稍候（可能需要几十秒）…';
+      logBox.style.display = 'none';
+      logBox.textContent = '';
+      try {
+        var res = await AI.api('/admin/settings/update', { method: 'POST', body: {} });
+        resultBox.className = 'flash ' + (res.ok ? 'success' : 'error');
+        resultBox.textContent = res.message || (res.ok ? '更新完成' : '更新失败');
+        if (res.new_commit && commitEl) { commitEl.textContent = res.new_commit; }
+        if (res.log) {
+          logBox.textContent = res.log;
+          logBox.style.display = 'block';
+        }
+        if (res.ok && res.updated) {
+          var refresh = document.createElement('a');
+          refresh.href = '/admin/settings';
+          refresh.className = 'btn btn-sm';
+          refresh.style.marginLeft = '10px';
+          refresh.textContent = '刷新页面';
+          resultBox.appendChild(refresh);
+        }
+      } catch (err) {
+        resultBox.className = 'flash error';
+        resultBox.textContent = err.message || '更新失败';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------
   document.addEventListener('DOMContentLoaded', function () {
     var p = page();
+    if (p === 'settings') { initSettings(); }
     if (p === 'appearance') { initAppearance(); }
     if (p === 'models') { initModels(); }
     if (p === 'memory') { initMemory(); }
