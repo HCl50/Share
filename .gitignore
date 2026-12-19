@@ -1,0 +1,17 @@
+# 环境与依赖
+.env
+vendor/
+
+# 运行时产物（仅保留目录占位）
+storage/logs/*
+storage/sessions/*
+!storage/logs/.gitkeep
+!storage/sessions/.gitkeep
+
+# 本地上传的提示词/素材
+.uploads/
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store

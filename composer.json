@@ -1,0 +1,31 @@
+{
+  "name": "owner/private-ai-chat",
+  "description": "单人自用的私人 AI 聊天站（PHP + MySQL + 原生前端 + WebAuthn）",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.1",
+    "ext-curl": "*",
+    "ext-json": "*",
+    "ext-mbstring": "*",
+    "ext-openssl": "*",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "ext-sodium": "*",
+    "vlucas/phpdotenv": "^5.6",
+    "web-auth/webauthn-lib": "^4.8"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "src/"
+    }
+  },
+  "config": {
+    "sort-packages": true,
+    "optimize-autoloader": true
+  },
+  "scripts": {
+    "setup": "php bin/setup.php",
+    "reset-password": "php bin/reset-password.php"
+  }
+}

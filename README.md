@@ -1,2 +1,307 @@
-# Share
-此项目请勿公开
+# 私人 AI 聊天站 · V1.0 Beta 1
+
+单人自用的私人 AI 聊天站：一个主人、一个密码或一枚通行密钥、纯文本对话、全局长期记忆、流式输出、主题系统、数据总览。
+
+- 后端：PHP（PDO + MySQL 5.7+），轻量原生 MVC，无框架
+- 前端：原生 HTML + CSS + JavaScript，单页聊天 + SSE 流式，无构建链
+- 认证：密码（Argon2id）或 Apple/系统通行密钥（WebAuthn Passkey），支持多枚
+- API：OpenAI 规范（`/v1/chat/completions`、`/v1/models`），Base URL 可配置
+- 记忆：无 Embedding 的三层记忆（L1 会话 / L2 滚动摘要 / L3 全局记忆）
+- 对话模型与辅助模型（记忆抽取、去重、重排、摘要）可分别配置
+
+---
+
+## 1. 环境要求
+
+| 项目 | 要求 |
+| --- | --- |
+| PHP | **8.1+**（`web-auth/webauthn-lib` 4.8 需要 8.1；业务代码本身兼容 7.4 语法，但通行密钥模块无法在 7.4 上安装依赖） |
+| PHP 扩展 | `pdo_mysql`、`curl`、`mbstring`、`openssl`、`sodium`、`json`、`dom`、`intl`，并启用 **Argon2id**（libargon2） |
+| MySQL | 5.7 / 8.0，InnoDB，`utf8mb4_unicode_ci`，需要 **ngram parser**（中文全文检索） |
+| Web 服务器 | Nginx + PHP-FPM（推荐）；开发可用 `php -S` |
+| HTTPS | 通行密钥强依赖 HTTPS + 稳定域名（`localhost` 例外） |
+
+检查扩展：
+
+```bash
+php -m | grep -E 'pdo_mysql|curl|mbstring|openssl|sodium|intl'
+php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'
+```
+
+### 1.1 MySQL 启用 ngram（中文检索的关键）
+
+在 `my.cnf` 的 `[mysqld]` 段加入：
+
+```ini
+[mysqld]
+ngram_token_size=2
+```
+
+然后重启 MySQL：
+
+```bash
+sudo systemctl restart mysql
+```
+
+验证：
+
+```sql
+SHOW VARIABLES LIKE 'ngram_token_size';
+SHOW CREATE TABLE memories\G
+-- 必须看到 FULLTEXT KEY `ft_mem` (...) WITH PARSER ngram
+```
+
+> 托管型 MySQL 若禁用了 ngram parser，建表会失败或检索为空。代码会通过 `SHOW CREATE TABLE` 探测能力，自动降级为 `LIKE '%关键词%'` 多关键词 OR 查询，不会报错，但性能与召回会下降。
+>
+> 无法启用 ngram 时可手动降级建表：
+>
+> ```bash
+> sed 's/ WITH PARSER ngram//' migrations/001_init.sql | mysql -uroot -p ai_chat
+> ```
+>
+> `php bin/setup.php` 也内置了该降级重试：首次建表因 ngram 失败时会自动去掉 parser 再试一次。
+
+依赖安装提示：部分 Composer 版本会把 `web-auth/webauthn-lib` 的既有安全公告当作阻断条件。若 `composer install` 被拦截，可显式执行：
+
+```bash
+composer install --no-dev --no-security-blocking --optimize-autoloader
+```
+
+并在上游发布修复版本后升级依赖；通行密钥校验依赖该库，不建议长期停留在被公告的版本。
+
+---
+
+## 2. 部署步骤
+
+```bash
+# 1) 获取代码
+cd /var/www
+git clone <你的仓库地址> ai-chat
+cd ai-chat
+
+# 2) 依赖（通行密钥与 .env 解析）
+composer install --no-dev --optimize-autoloader
+
+# 3) 配置
+cp .env.example .env
+chmod 640 .env
+php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'   # 写入 APP_ENCRYPTION_KEY
+
+# 4) 建库
+mysql -uroot -p -e "CREATE DATABASE ai_chat DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -uroot -p ai_chat < migrations/001_init.sql
+
+# 5) 初始化密码（会再次确认建表）
+php bin/setup.php
+
+# 6) 目录权限
+chown -R www-data:www-data storage
+chmod -R 775 storage
+chmod 640 .env
+
+# 7) Nginx 指向 public/ 并重启
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+打开 `https://你的域名/login`，用刚设置的密码登录，然后：
+
+1. 「设置 → API」填 Base URL 与 API Key（加密入库）
+2. 「模型」页添加模型，或点「从 /v1/models 导入」
+3. 「设置 → 模型选择」指定默认对话模型与辅助模型
+4. 「设置」里编辑 system prompt
+5. 「通行密钥」页绑定 iPhone / MacBook
+
+### 2.1 Nginx 示例
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name chat.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/chat.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/chat.example.com/privkey.pem;
+
+    root /var/www/ai-chat/public;
+    index index.php;
+
+    # 拒绝 dotfile / 内部目录直访
+    location ~ /\.(?!well-known) { deny all; }
+    location ^~ /storage/ { deny all; }
+    location ^~ /src/ { deny all; }
+    location ^~ /views/ { deny all; }
+    location ^~ /migrations/ { deny all; }
+    location ^~ /bin/ { deny all; }
+    location ^~ /vendor/ { deny all; }
+
+    # SSE：关闭缓冲，长超时
+    location /chat/ {
+        fastcgi_buffering off;
+        fastcgi_read_timeout 600s;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_param PATH_INFO $uri;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+    }
+}
+```
+
+> 若前面还有 CDN / 反代，也要关闭响应缓冲（`proxy_buffering off;`），否则流式会被攒包。
+
+### 2.2 本地开发
+
+```bash
+cp .env.example .env
+# APP_URL=http://localhost:8000
+# RP_ID=localhost
+# TRUSTED_ORIGINS=http://localhost:8000
+# APP_ENCRYPTION_KEY=...
+php -S localhost:8000 -t public
+```
+
+本机 `localhost` 允许 http 下使用通行密钥；公网 http 只能密码登录。
+
+---
+
+## 3. Passkey 的 HTTPS 前提（务必阅读）
+
+- WebAuthn 绑定在**域名**上（rpId）。域名一旦变化，已绑定的通行密钥全部失效。
+- 公网必须 HTTPS；`http://` 会导致浏览器拒绝注册/断言。
+- `APP_URL`、`RP_ID`、`TRUSTED_ORIGINS` 必须与最终访问地址一致：
+  - `APP_URL=https://chat.example.com`
+  - `RP_ID=chat.example.com`（裸域名，不带端口）
+  - `TRUSTED_ORIGINS=https://chat.example.com`
+- `signCount` 回退或不变（首次除外）→ 该密钥标记为「可疑」，登录会被拒绝，必须用密码登录后在「通行密钥」页点「密码复核」清除。
+
+---
+
+## 4. 密码重置（唯一找回通道）
+
+只能登录服务器本地执行：
+
+```bash
+cd /var/www/ai-chat
+php bin/reset-password.php
+```
+
+- 会隐藏回显、要求输入两次；
+- 重置成功后自动清空登录失败计数（解除 15 分钟锁定）；
+- 不是 Web 入口，`http` 访问一律 404。
+
+其他安全策略：
+
+- 登录失败：全局 10 分钟 5 次 → 锁定 15 分钟；第 6 次起指数退避 `min(2^(n-5), 8)` 秒；
+- 会话 Cookie：`HttpOnly + Secure + SameSite=Strict`；
+- 登录成功 `session_regenerate_id(true)`；
+- 全站 CSRF（含 SSE 的 POST）；
+- API Key 用 `sodium_crypto_secretbox` 加密，后台只显示 `sk-****abcd`。
+
+---
+
+## 5. 运行机制
+
+### 5.1 上下文顺序
+
+```
+system_prompt → [记忆] 长期记忆块 → [前情提要] 滚动摘要 → 当前会话历史消息
+```
+
+- L1 短期上下文：只取当前会话的 `parent_id` 祖先链，绝不跨会话；
+- L2 滚动摘要：`sessions.summary`，压缩后原消息 `compacted=1` 但不删除；
+- L3 长期记忆：跨会话共享，每次发言前检索注入。
+
+### 5.2 记忆写入（回复结束后异步）
+
+1. 取最近 6 条消息 → aux 模型抽 JSON；
+2. 归一化 + `norm_hash` 一级去重；
+3. 中文 2-gram Jaccard ≥0.55 取候选 Top3；
+4. 候选非空时让 aux 判 `SAME / UPDATE / DIFF`；
+5. 主人显式纠正 → `correction` + 强制 `UPDATE`（旧条目 `superseded_by` 指向新行）；
+6. `importance ≤ 2` 且 30 天未命中 → 归档（可恢复）。
+
+### 5.3 记忆检索（发言前同步，不调模型）
+
+三路召回：关键词（FULLTEXT ngram / LIKE 降级） + profile 常驻 + 近 7 天高频；按
+`0.45*相关度 + 0.25*重要性 + 0.20*时间衰减 + 0.10*使用频次` 打分；候选 >6 条才用 aux 重排（3 秒超时回落规则分），最终注入 Top-8。
+
+### 5.4 Token 与压缩（略激进）
+
+- 本地启发式估算，不每轮调 API 数 token；
+- ≥70% 窗口：Snip（折叠早期长回复）+ 回复后滚动摘要；
+- ≥90%：九段式结构化摘要，生成一条 system 摘要消息替换整段历史；
+- 上游 413：从最早消息反向剥离后重试；
+- 连续失败 3 次：本会话熔断，退回滑动窗口，并在会话中显示灰色提示；
+- 固定参数：记忆 Top-8、70% 触发、摘要下限 400 字、system prompt + 全部 profile 记忆 + 最近 20 轮原文。
+
+### 5.5 流式输出
+
+- `POST /chat/complete` 返回 `text/event-stream`；
+- PHP 端 `curl` 的 `WRITEFUNCTION` 逐块解析 `data: {...}`，每块 `echo + flush`；
+- 前端用 `fetch` + `ReadableStream` 解析 SSE（因为 `EventSource` 不支持带 CSRF 的 POST）；
+- 点「停止」→ 写 `storage/sessions/stop_<id>.flag`，流式进程读到后中断 curl；
+- 中断/断网/上游 500：已收到内容照常落库并标 `interrupted=1`。
+
+---
+
+## 6. 目录结构
+
+```
+public/
+  index.php                 唯一入口与路由表
+  assets/                   app.css / app.js / admin.js / marked / highlight / hljs.css
+src/
+  Core/                     Config DB Session CSRF Sodium Router Response View bootstrap
+  Auth/                     OwnerAuth PasswordAuth PasskeyAuth RateLimiter CounterGuard
+  Chat/                     ChatService StreamController CompactService TokenEstimator
+  Memory/                   MemoryService Extractor Deduper Retriever Reranker
+  Model/                    ModelRepo OpenAIClient CurlStream ApiException
+  Stats/                    UsageService DailyAggregator
+  Admin/                    Settings/Model/Memory/Theme/Stats/Passkey/Auth/Chat Controller
+views/                      login setup chat admin/*
+migrations/001_init.sql
+bin/                        setup.php reset-password.php
+storage/                    logs/ sessions/（Nginx 禁访）
+```
+
+### 6.1 数据表
+
+`owner`、`webauthn_credentials`、`settings`、`models`、`sessions`、`messages`、`memories`、`usage_logs`、`usage_daily`、`login_attempts`，全部 `utf8mb4_unicode_ci`，时间统一 UTC `DATETIME`。
+
+`usage_logs` 超过 10 万行后，打开「数据总览」会自动按天把「昨天 + 今天」重算进 `usage_daily`（幂等 upsert）。
+
+---
+
+## 7. 常见问题
+
+**Q：登录页没有账号名？**
+这是单人站，只有密码与通行密钥，没有注册、邀请码、邮箱找回。
+
+**Q：初始化页还能访问吗？**
+`owner` 表有记录后 `/setup` 永久 404。
+
+**Q：改了域名，通行密钥失效？**
+正常。rpId 与域名绑定，请用密码登录后重新绑定；换域名前先确保密码可用。
+
+**Q：中文记忆检索不到？**
+检查 `ngram_token_size=2` 与 `SHOW CREATE TABLE memories` 是否包含 `WITH PARSER ngram`；代码会自动降级 LIKE，但建议修复 ngram。
+
+**Q：后台花费显示「—」？**
+有模型未配置输入/输出单价；未配置单价的请求不计入总花费，页脚会提示数量。
+
+**Q：为什么没用 `openai-php/client`？**
+流式需要逐字节拿到 delta 并立刻 flush，直接用 cURL 的 `WRITEFUNCTION` 才能保证首字延迟；`composer.json` 只保留实际运行所需的依赖。
+
+---
+
+## 8. 版本
+
+**V1.0 Beta 1**

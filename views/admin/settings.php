@@ -1,0 +1,133 @@
+<?php
+/** @var array $settings */
+/** @var array $models */
+/** @var array|null $auxModel */
+?>
+<?php \App\Core\View::partial('partials/head', ['title' => '设置', 'theme' => $theme, 'csrf' => $csrf, 'adminScripts' => true, 'page' => 'settings']); ?>
+<?php \App\Core\View::partial('partials/admin_nav', ['active' => 'settings']); ?>
+<main class="admin-main">
+  <h1>设置</h1>
+  <p class="page-sub">system prompt 全局唯一一份，保存后对已有会话的下一条消息立即生效。</p>
+
+  <?php foreach (($flashes ?? []) as $flash): ?>
+    <div class="flash <?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
+  <?php endforeach; ?>
+
+  <section class="card">
+    <h2>System Prompt
+      <span class="badge">v<?= (int) $settings['system_prompt_version'] ?></span>
+      <?php if (!empty($settings['system_prompt_updated_at'])): ?>
+        <span class="badge">更新于 <?= e($settings['system_prompt_updated_at']) ?> UTC</span>
+      <?php endif; ?>
+    </h2>
+    <form method="post" action="/admin/settings/system-prompt">
+      <?= csrf_field() ?>
+      <div class="field">
+        <textarea class="textarea" name="system_prompt" rows="8" required><?= e($settings['system_prompt']) ?></textarea>
+        <p class="hint">全站共用；记忆注入会紧随其后，历史消息在记忆之后。</p>
+      </div>
+      <button class="btn btn-primary" type="submit">保存 system prompt</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>模型选择</h2>
+    <form method="post" action="/admin/settings/models">
+      <?= csrf_field() ?>
+      <div class="row">
+        <div class="field">
+          <label for="default_model_id">默认对话模型</label>
+          <select class="input select" id="default_model_id" name="default_model_id">
+            <?php foreach ($models as $m): ?>
+              <option value="<?= (int) $m['id'] ?>" <?= (int) $settings['default_model_id'] === (int) $m['id'] ? 'selected' : '' ?>>
+                <?= e($m['display_name']) ?> · <?= e($m['model_id']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="field">
+          <label for="aux_model_id">辅助模型（记忆抽取 / 去重 / 重排 / 摘要）</label>
+          <select class="input select" id="aux_model_id" name="aux_model_id">
+            <option value="0" <?= empty($settings['aux_model_id']) ? 'selected' : '' ?>>未配置（回退默认对话模型）</option>
+            <?php foreach ($models as $m): ?>
+              <option value="<?= (int) $m['id'] ?>" <?= (int) $settings['aux_model_id'] === (int) $m['id'] ? 'selected' : '' ?>>
+                <?= e($m['display_name']) ?> · <?= e($m['model_id']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+          <p class="hint">
+            <?php if ($auxFallback): ?>
+              当前未单独配置辅助模型，将回退使用默认对话模型（可以用更便宜的小模型来省钱）。
+            <?php else: ?>
+              当前辅助模型：<?= e($auxModel ? $auxModel['display_name'] : '') ?>。
+            <?php endif; ?>
+          </p>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">保存模型选择</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>API 设置</h2>
+    <form method="post" action="/admin/settings/api">
+      <?= csrf_field() ?>
+      <div class="field">
+        <label for="base_url">Base URL</label>
+        <input class="input" id="base_url" name="base_url" type="url" placeholder="https://api.deepseek.com/v1" value="<?= e($settings['base_url']) ?>">
+        <p class="hint">兼容 OpenAI 规范即可：DeepSeek / 通义 / 豆包 / 本地 vLLM。写不写 /v1 都可以。</p>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="api_key">API Key</label>
+          <input class="input" id="api_key" name="api_key" type="password" autocomplete="off"
+                 placeholder="<?= $apiKeyMasked !== '' ? e($apiKeyMasked) : 'sk-...' ?>">
+          <p class="hint">数据库里是 sodium 密文；这里只显示脱敏值，留空表示不修改。</p>
+        </div>
+        <div class="field" style="max-width:180px">
+          <label for="request_timeout">超时（秒）</label>
+          <input class="input" id="request_timeout" name="request_timeout" type="number" min="10" max="600" value="<?= (int) $settings['request_timeout'] ?>">
+        </div>
+      </div>
+      <label class="hint" style="display:flex;align-items:center;gap:6px">
+        <input type="checkbox" name="clear_api_key" value="1"> 清除已保存的 API Key
+      </label>
+      <div class="card-actions">
+        <button class="btn btn-primary" type="submit">保存 API 设置</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>安全入口</h2>
+    <p class="hint" style="margin-bottom:12px">
+      已绑定 <?= (int) $passkeyCount ?> 枚通行密钥。
+      <?php if ($apiKeyMasked === ''): ?>尚未配置 API Key。<?php endif; ?>
+    </p>
+    <a class="btn" href="/admin/passkeys">管理通行密钥</a>
+  </section>
+
+  <section class="card">
+    <h2>最近 50 次登录尝试</h2>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>时间 (UTC)</th><th>IP</th><th>User-Agent</th><th>结果</th></tr></thead>
+        <tbody>
+        <?php if (!$attempts): ?>
+          <tr><td colspan="4" class="empty">还没有记录。</td></tr>
+        <?php endif; ?>
+        <?php foreach ($attempts as $a): ?>
+          <tr class="<?= (int) $a['success'] === 0 ? 'row-danger' : '' ?>">
+            <td><?= e($a['created_at']) ?></td>
+            <td><?= e($a['ip']) ?></td>
+            <td style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><?= e($a['user_agent']) ?></td>
+            <td><?= (int) $a['success'] === 1 ? '成功' : '失败' ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>
