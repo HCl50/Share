@@ -2,10 +2,13 @@
 /**
  * 在线更新：读取当前运行的提交，并触发 bin/update.sh。
  *
+ * 更新脚本直接从 GitHub 下载 tar.gz 覆盖文件，不要求当前目录是 Git 仓库。
+ * 当前提交优先读取 storage/current_commit，没有时再尝试从 Git 读取。
+ *
  * 为什么用 proc_open 而不是 exec/shell_exec：
  *  - 数组形式传参，完全不经过 shell 解析，杜绝命令注入；
  *  - 能拿到退出码、stdout 与 stderr；
- *  - 支持超时终止，避免 git/composer 卡住占满 PHP-FPM 进程。
+ *  - 支持超时终止，避免下载/composer 卡住占满 PHP-FPM 进程。
  */
 
 namespace App\Core;
@@ -25,12 +28,11 @@ class Updater
     public static function info()
     {
         $root = self::root();
-        $full = self::git(['rev-parse', 'HEAD'], $root);
-        if ($full === '') {
-            // PHP 禁用了 proc_open 或没有 git 时，直接读 .git 文件也能拿到提交号
-            $full = self::readHeadFromGitDir($root);
-        }
+        $full = self::fullCommit();
         $branch = self::git(['rev-parse', '--abbrev-ref', 'HEAD'], $root);
+        if ($branch === '' || $branch === 'HEAD') {
+            $branch = 'main';
+        }
         $subject = self::git(['log', '-1', '--format=%s'], $root);
         $date = self::git(['log', '-1', '--format=%cI'], $root);
         list($can, $reason) = self::canUpdate();
@@ -60,15 +62,33 @@ class Updater
         if (!is_file($root . '/bin/update.sh')) {
             return [false, '找不到 bin/update.sh'];
         }
-        if (!is_dir($root . '/.git') && !is_file($root . '/.git')) {
-            return [false, '当前目录不是 Git 仓库，无法在线更新；请登录服务器执行：bash bin/update.sh'];
-        }
-        if (self::gitBinary() === null) {
-            return [false, '服务器未安装 git 或 PHP 无法调用 git；请登录服务器执行：bash bin/update.sh'];
-        }
         $bashTest = self::run([self::bashBinary(), '-c', 'exit 0'], $root, 5);
         if ($bashTest['code'] !== 0) {
             return [false, '服务器未安装 bash，无法执行更新脚本'];
+        }
+        $tarTest = self::run([self::bashBinary(), '-c', 'command -v tar >/dev/null 2>&1'], $root, 5);
+        if ($tarTest['code'] !== 0) {
+            return [false, '服务器未安装 tar，无法解压更新包'];
+        }
+        $netTest = self::run(
+            [self::bashBinary(), '-c', 'command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1'],
+            $root,
+            5
+        );
+        if ($netTest['code'] !== 0) {
+            return [false, '服务器未安装 curl 或 wget，无法下载更新包'];
+        }
+        foreach (['', '/src', '/views', '/assets', '/bin', '/migrations', '/storage'] as $sub) {
+            $dir = $root . $sub;
+            if (is_dir($dir) && !is_writable($dir)) {
+                return [false, '项目目录不可写：' . $dir . '；请让 PHP 运行用户对该目录有写权限（例如 chown -R www-data:www-data）'];
+            }
+        }
+        foreach (['/index.php', '/bin/update.sh'] as $file) {
+            $path = $root . $file;
+            if (is_file($path) && !is_writable($path)) {
+                return [false, '项目文件不可写：' . $path . '；请让 PHP 运行用户对该文件有写权限（例如 chown -R www-data:www-data）'];
+            }
         }
         return [true, ''];
     }
@@ -93,7 +113,7 @@ class Updater
         }
 
         $root = self::root();
-        $result = self::run([self::bashBinary(), $root . '/bin/update.sh'], $root, 240);
+        $result = self::run([self::bashBinary(), $root . '/bin/update.sh'], $root, 300);
         $combined = trim($result['out'] . ($result['err'] !== '' ? "\n" . $result['err'] : ''));
 
         $parsed = null;
@@ -132,12 +152,37 @@ class Updater
 
     private static function shortCommit()
     {
+        $full = self::fullCommit();
+        return $full !== '' ? substr($full, 0, 7) : '';
+    }
+
+    /**
+     * 当前运行的完整提交：优先 storage/current_commit（非 Git 部署更新后写入），
+     * 否则尝试从 Git 命令或 .git 目录读取。
+     */
+    private static function fullCommit()
+    {
+        $stored = self::readStoredCommit();
+        if ($stored !== '') {
+            return $stored;
+        }
         $root = self::root();
         $full = self::git(['rev-parse', 'HEAD'], $root);
         if ($full === '') {
+            // PHP 禁用了 proc_open 或没有 git 时，直接读 .git 文件也能拿到提交号
             $full = self::readHeadFromGitDir($root);
         }
-        return $full !== '' ? substr($full, 0, 7) : '';
+        return preg_match('/^[0-9a-f]{40}$/i', $full) ? $full : '';
+    }
+
+    private static function readStoredCommit()
+    {
+        $file = self::root() . '/storage/current_commit';
+        if (!is_file($file)) {
+            return '';
+        }
+        $sha = trim((string) @file_get_contents($file));
+        return preg_match('/^[0-9a-f]{40}$/i', $sha) ? $sha : '';
     }
 
     private static function git(array $args, $cwd)

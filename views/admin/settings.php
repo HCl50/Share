@@ -27,8 +27,8 @@ if ($siteNameValue === '') {
       <?php if (!empty($version['subject'])): ?><span class="hint"> · <?= e($version['subject']) ?></span><?php endif; ?>
     </p>
     <p class="hint" style="margin-bottom:12px">
-      「检查更新」会执行 <code>bin/update.sh</code>，从 GitHub 的 <code>main</code> 分支拉取并覆盖代码；
-      <code>.env</code>、<code>storage/</code> 等本地文件不会被覆盖。
+      「检查更新」会执行 <code>bin/update.sh</code>，从 GitHub 仓库 <code>HCl50/Share</code> 的 <code>main</code> 分支下载最新文件并覆盖代码（不要求运行目录是 Git 仓库，也不依赖 git 命令）；
+      <code>.env</code>、<code>storage/</code>、<code>vendor/</code>、<code>.uploads/</code> 等本地文件不会被覆盖。
     </p>
     <?php if (empty($version['can_update'])): ?>
       <div class="flash error" style="margin-bottom:0"><?= e($version['reason']) ?></div>

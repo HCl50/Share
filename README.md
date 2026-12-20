@@ -106,8 +106,9 @@ https://example.com/share/install.php
 
 ```bash
 # 1) 获取代码（放到站点子目录，例如 /var/www/html/share）
+#    可以直接上传全部文件到该目录，也可以 git clone；在线更新不依赖目录是 Git 仓库
 cd /var/www/html
-git clone <你的仓库地址> share
+git clone https://github.com/HCl50/Share.git share
 cd share
 
 # 2) 依赖（通行密钥与 .env 解析）
@@ -125,7 +126,7 @@ mysql -uroot -p ai_chat < migrations/001_init.sql
 # 5) 初始化密码（会再次确认建表）
 php bin/setup.php
 
-# 6) 目录权限（PHP-FPM 用户需对仓库有写权限，在线更新才能覆盖代码）
+# 6) 目录权限（PHP-FPM 用户需对项目目录有写权限，在线更新才能覆盖代码）
 chown -R www-data:www-data /var/www/html/share
 chmod -R 775 storage
 chmod 640 .env
@@ -207,15 +208,15 @@ php -S localhost:8000 -t .
 
 ### 2.5 在线更新（设置 → 检查更新）
 
-设置页「版本与更新」会显示当前运行的提交（7 位短哈希，例如 `e51df52`），点击「检查更新」会请求 `POST /admin/settings/update`，由 PHP 以 `proc_open` 调用 `bin/update.sh`：
+设置页「版本与更新」会显示当前运行的提交（7 位短哈希，例如 `e51df52`，来自 `storage/current_commit` 或 Git），点击「检查更新」会请求 `POST /admin/settings/update`，由 PHP 以 `proc_open` 调用 `bin/update.sh`：
 
-1. `git fetch --prune origin main`；
-2. `git checkout -f -B main origin/main`，覆盖 Git 追踪的代码文件；
-3. `.env` 先备份、更新后校验并恢复，**绝不会被覆盖**；
-4. **不执行 `git clean`**，`storage/`、`vendor/`、`.uploads/` 等未跟踪文件保留；
+1. 请求 GitHub API 获取仓库 `HCl50/Share` 的 `main` 分支最新提交 SHA（失败时回退读取 Git smart HTTP refs，仍失败再尝试 `git ls-remote`）；
+2. 下载 `https://codeload.github.com/HCl50/Share/tar.gz/refs/heads/main` 并解压到临时目录；
+3. 用 `tar` 覆盖项目文件，**不要求运行目录是 Git 仓库，也不依赖 `git` 命令**（手动上传文件部署同样可用）；
+4. 排除 `.env`、`.git/`、`storage/`、`vendor/`、`.uploads/`，并在末尾原子替换 `bin/update.sh` 自身；`.env` 还会先备份、更新后校验恢复，**绝不会被覆盖**；
 5. 仅当 `composer.lock` 变化或 `vendor/` 缺失时尝试 `composer install`，失败只记录警告；
 6. 若 `migrations/` 有变化会在日志里提示手动执行新迁移；
-7. 最后写入 `storage/logs/update-*.log` 并在页面展示结果。
+7. 把最新提交 SHA 写入 `storage/current_commit`（用于设置页展示），日志写入 `storage/logs/update-*.log` 并在页面展示结果。
 
 更新后需要点击页面上的「刷新页面」（或手动刷新）加载新的 PHP 代码；也可以直接在服务器手动执行：
 
@@ -226,9 +227,10 @@ bash bin/update.sh
 
 前提：
 
-- 服务器已安装 `git`、`bash`，PHP 未禁用 `proc_open`（若被禁用，设置页会给出提示，改用上面的手动命令）；
-- PHP-FPM 用户（如 `www-data`）对项目目录和 `.git/` 有写权限（见部署步骤 6）；
-- 服务器能访问 GitHub；公开仓库直接拉取，私有仓库请提前在服务器上配置好凭据 / deploy key；
+- 服务器已安装 `bash`、`tar`、`curl` 或 `wget`，PHP 未禁用 `proc_open`（若被禁用，设置页会给出提示，改用上面的手动命令）；
+- PHP-FPM 用户（如 `www-data`）对项目目录有写权限（见部署步骤 6）；
+- 服务器能访问 GitHub（`api.github.com`、`github.com` 与 `codeload.github.com`）；`git` 不是必需的，仅在获取提交 SHA 时作为最后回退；
+- 若 GitHub API 触发匿名限流（每 IP 每小时 60 次），可在环境变量中提供 `GITHUB_TOKEN`；
 - 更新日志同时输出到 `storage/logs/update-*.log`；同一时间只允许一个更新任务（文件锁）。
 
 ---
@@ -338,7 +340,7 @@ src/
   Admin/                    Settings/Model/Memory/Theme/Stats/Passkey/Auth/Chat Controller
 views/                      login setup chat admin/*
 migrations/001_init.sql
-bin/                        setup.php reset-password.php update.sh（在线更新）
+bin/                        setup.php reset-password.php update.sh（在线更新，从 GitHub 下载覆盖）
 storage/                    logs/ sessions/（Nginx 禁访）
 .env                        运行配置（install.php 生成，禁止上传与提交）
 ```
@@ -372,7 +374,7 @@ storage/                    logs/ sessions/（Nginx 禁访）
 流式需要逐字节拿到 delta 并立刻 flush，直接用 cURL 的 `WRITEFUNCTION` 才能保证首字延迟；`composer.json` 只保留实际运行所需的依赖。
 
 **Q：点「检查更新」提示无法更新？**
-多数是服务器禁用了 `proc_open`，或 PHP-FPM 用户对项目目录 / `.git` 没有写权限。按上面的「在线更新」说明处理，或直接登录服务器执行 `bash bin/update.sh`。
+多数是服务器禁用了 `proc_open`，缺少 `tar` / `curl`（或 `wget`），或 PHP-FPM 用户对项目目录没有写权限。按上面的「在线更新」说明处理，或直接登录服务器执行 `bash bin/update.sh`。在线更新不要求目录是 Git 仓库，也不需要安装 `git`。
 
 **Q：访问 `/install.php` 提示已锁定？**
 检测到 `storage/install.lock` 或已有 `.env` 时会自动锁定。若确需重装，请先备份数据库与 `.env`，然后删除 `.env` 与 `storage/install.lock` 再访问。
