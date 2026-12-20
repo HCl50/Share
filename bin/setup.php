@@ -57,11 +57,24 @@ if ($missing) {
 }
 
 // 2. 数据库连接
+$envFile = dirname(__DIR__) . '/.env';
+if (!is_file($envFile)) {
+    fwrite(STDERR, "未找到 .env 配置文件。\n");
+    fwrite(STDERR, "推荐：配置好 Web 服务器后，在浏览器访问 /install（或 /install.php）使用安装向导。\n");
+    fwrite(STDERR, "或：复制 .env.example 为 .env，填写 APP_URL / DB_* / APP_ENCRYPTION_KEY 后再运行本脚本。\n");
+    exit(1);
+}
 try {
     DB::pdo();
     fwrite(STDOUT, "数据库连接成功：" . Config::db()['name'] . "\n");
 } catch (\Throwable $e) {
-    fwrite(STDERR, "数据库连接失败：" . $e->getMessage() . "\n请检查 .env 中的 DB_* 配置。\n");
+    fwrite(STDERR, "数据库连接失败：" . $e->getMessage() . "\n");
+    if (stripos($e->getMessage(), '1045') !== false || stripos($e->getMessage(), 'Access denied') !== false) {
+        fwrite(STDERR, "请检查 .env 中的 DB_USER / DB_PASS / DB_HOST 是否正确；不要使用无密码的 root，\n");
+        fwrite(STDERR, "虚拟主机或面板环境中通常需要单独创建数据库账号并授权。\n");
+    } else {
+        fwrite(STDERR, "请检查 .env 中的 DB_* 配置。\n");
+    }
     exit(1);
 }
 

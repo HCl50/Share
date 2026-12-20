@@ -925,7 +925,7 @@ $requestedStep = isset($_GET['step']) ? (string) $_GET['step'] : '';
 if ($requestedStep === 'done') {
     if (!empty($_SESSION['install_done'])) {
         $result = isset($_SESSION['install_result']) && is_array($_SESSION['install_result']) ? $_SESSION['install_result'] : [];
-        unset($_SESSION['install_done'], $_SESSION['install_result'], $_SESSION['install_step'], $_SESSION['install_config'], $_SESSION['install_warnings']);
+        unset($_SESSION['install_done'], $_SESSION['install_result'], $_SESSION['install_step'], $_SESSION['install_config'], $_SESSION['install_warnings'], $_SESSION['install_draft']);
         install_render_done($result);
         exit;
     }
@@ -981,8 +981,14 @@ if ($isPost && $postedStep === 1) {
 if ($isPost && $postedStep === 2) {
     $input = $_POST;
     $saved = isset($_SESSION['install_config']) && is_array($_SESSION['install_config']) ? $_SESSION['install_config'] : [];
-    if (trim((string) ($input['db_pass'] ?? '')) === '' && isset($saved['db_pass'])) {
-        $input['db_pass'] = $saved['db_pass'];
+    $draft = isset($_SESSION['install_draft']) && is_array($_SESSION['install_draft']) ? $_SESSION['install_draft'] : [];
+    if (trim((string) ($input['db_pass'] ?? '')) === '') {
+        // 密码框不回显；用户留空时沿用本次失败重试/已保存配置里的密码
+        if (isset($saved['db_pass']) && $saved['db_pass'] !== '') {
+            $input['db_pass'] = $saved['db_pass'];
+        } elseif (isset($draft['db_pass']) && $draft['db_pass'] !== '') {
+            $input['db_pass'] = $draft['db_pass'];
+        }
     }
     $built = install_build_config($input);
     $warnings = $built['warnings'];
@@ -996,17 +1002,27 @@ if ($isPost && $postedStep === 2) {
             $_SESSION['install_config'] = $cfg;
             $_SESSION['install_warnings'] = $warnings;
             $_SESSION['install_step'] = max($maxStep, 3);
-            unset($_SESSION['install_password_hash']);
+            unset($_SESSION['install_password_hash'], $_SESSION['install_draft']);
             install_redirect($installBase . '?step=3');
         } catch (Throwable $e) {
             install_log('数据库校验失败：' . $e->getMessage());
-            $errors[] = '数据库连接/创建失败：' . $e->getMessage();
+            $msg = $e->getMessage();
+            $hint = '';
+            if (stripos($msg, '1045') !== false || stripos($msg, 'Access denied') !== false) {
+                $hint = '（数据库用户名或密码错误。请使用服务器实际的数据库账号与密码；虚拟主机/面板通常需要在面板中创建数据库与用户，不能使用无密码的 root）';
+            }
+            $errors[] = '数据库连接/创建失败：' . $msg . $hint;
         }
     } else {
         $errors = $built['errors'];
     }
 
-    $savedForForm = isset($_SESSION['install_config']) && is_array($_SESSION['install_config']) ? $_SESSION['install_config'] : [];
+    // 保存本次草稿（含密码，仅存服务端 session），失败重试时留空也能继续使用
+    if (isset($built['config']) && is_array($built['config'])) {
+        $_SESSION['install_draft'] = $built['config'];
+    }
+    $draftForForm = isset($built['config']) && is_array($built['config']) ? $built['config'] : [];
+
     $form = [
         'app_url' => (string) ($_POST['app_url'] ?? ''),
         'rp_name' => (string) ($_POST['rp_name'] ?? ''),
@@ -1019,7 +1035,7 @@ if ($isPost && $postedStep === 2) {
         'create_db' => !empty($_POST['create_db']),
         'db_pass' => '',
     ];
-    $hasSavedPass = trim((string) ($_POST['db_pass'] ?? '')) !== '' || !empty($savedForForm['db_pass']);
+    $hasSavedPass = !empty($draftForForm['db_pass']);
     install_render_step2($errors, $warnings, $form, $hasSavedPass);
     exit;
 }
@@ -1065,7 +1081,7 @@ if ($isPost && $postedStep === 4) {
     if ($attempt['ok']) {
         $_SESSION['install_done'] = true;
         $_SESSION['install_result'] = $attempt['result'];
-        unset($_SESSION['install_password_hash'], $_SESSION['install_encryption_key'], $_SESSION['install_config'], $_SESSION['install_warnings']);
+        unset($_SESSION['install_password_hash'], $_SESSION['install_encryption_key'], $_SESSION['install_config'], $_SESSION['install_warnings'], $_SESSION['install_draft']);
         install_redirect($installBase . '?step=done');
     }
     $errors = $attempt['errors'];
@@ -1085,6 +1101,9 @@ if (!$isPost) {
     }
     if ($requested === 2) {
         $saved = isset($_SESSION['install_config']) && is_array($_SESSION['install_config']) ? $_SESSION['install_config'] : [];
+        if (!$saved && isset($_SESSION['install_draft']) && is_array($_SESSION['install_draft'])) {
+            $saved = $_SESSION['install_draft'];
+        }
         $scheme = $installHttps ? 'https' : 'http';
         $hostHeader = isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : 'localhost';
         $defaultUrl = $scheme . '://' . $hostHeader . install_base_path();

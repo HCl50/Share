@@ -373,6 +373,18 @@ storage/                    logs/ sessions/（Nginx 禁访）
 **Q：访问 `/install` 提示已锁定？**
 检测到 `storage/install.lock` 或已有 `.env` 时会自动锁定。若确需重装，请先备份数据库与 `.env`，然后删除 `.env` 与 `storage/install.lock` 再访问。
 
+**Q：安装时提示 `SQLSTATE[HY000] [1045] Access denied for user 'root'@'localhost' (using password: NO)`？**
+这是数据库账号密码不正确：PHP 正尝试用无密码的 `root` 连接 MySQL。请使用主机商/面板提供的数据库用户与密码（或自行创建专用账号），不要使用无密码的 `root`：
+
+```sql
+CREATE DATABASE ai_chat DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'ai_chat'@'localhost' IDENTIFIED BY '换成你的强密码';
+GRANT ALL PRIVILEGES ON ai_chat.* TO 'ai_chat'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+然后在 `/install` 第 2 步填写 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASS`。若勾选「自动创建数据库」，需要账号有 `CREATE` 权限；否则先在面板里建好库。`bin/setup.php` 也会读取 `.env`，未配置 `.env` 时会直接提示先走安装向导。
+
 ---
 
 ## 8. 版本
