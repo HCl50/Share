@@ -571,7 +571,15 @@
       abort: null,
       branch: {},
       autoScroll: true,
-      menuSessionId: 0
+      menuSessionId: 0,
+      menuMessageId: 0,
+      streamSeq: 0,
+      pressTimer: null,
+      pressMsgId: 0,
+      pressStartX: 0,
+      pressStartY: 0,
+      longPressAt: 0,
+      thinkingTimer: null
     };
 
     var els = {
@@ -585,6 +593,7 @@
       notice: document.getElementById('notice'),
       drawerMask: document.getElementById('drawer-mask'),
       sessionMenu: document.getElementById('session-menu'),
+      messageMenu: document.getElementById('message-menu'),
       modelTrigger: document.getElementById('model-menu-trigger'),
       modelTriggerLabel: document.getElementById('model-trigger-label'),
       modelMenu: document.getElementById('model-menu'),
@@ -619,7 +628,7 @@
       }
       if (els.modelTriggerLabel) {
         var label = currentModelName();
-        if (state.deepThinking) { label += ' · 思考' + (effortLabels[state.reasoningEffort] || '中'); }
+        if (state.deepThinking) { label += ' · 深度思考'; }
         els.modelTriggerLabel.textContent = label;
       }
       if (els.deepSwitch) {
@@ -642,6 +651,11 @@
     function closeSessionMenu() {
       if (els.sessionMenu) { els.sessionMenu.hidden = true; }
       state.menuSessionId = 0;
+    }
+
+    function closeMessageMenu() {
+      if (els.messageMenu) { els.messageMenu.hidden = true; }
+      state.menuMessageId = 0;
     }
 
     function setNotice(text) {
@@ -746,14 +760,25 @@
     }
 
     // ---- 消息渲染 ----
+    function latestUserMessageId() {
+      var path = buildPath();
+      for (var i = path.length - 1; i >= 0; i--) {
+        if (path[i].role === 'user') { return Number(path[i].id); }
+      }
+      return 0;
+    }
+
     function messageHtml(msg) {
       var time = AI.fmtTime(msg.created_at);
-      var actions = '<div class="msg-actions">'
-        + '<button type="button" data-act="copy" data-id="' + msg.id + '" title="复制" aria-label="复制">' + AI.icon('copy') + '</button>'
-        + (msg.role === 'user' ? '<button type="button" data-act="edit" data-id="' + msg.id + '" title="编辑" aria-label="编辑">' + AI.icon('edit') + '</button>' : '')
-        + (msg.role === 'assistant' ? '<button type="button" data-act="retry" data-id="' + msg.id + '" title="重试" aria-label="重试">' + AI.icon('retry') + '</button>' : '')
-        + '<button type="button" data-act="delete" data-id="' + msg.id + '" title="删除" aria-label="删除">' + AI.icon('trash') + '</button>'
-        + '</div>';
+      // AI 消息控件始终展示在消息下方；用户消息控件改为长按菜单
+      var actions = '';
+      if (msg.role === 'assistant') {
+        actions = '<div class="msg-actions">'
+          + '<button type="button" data-act="copy" data-id="' + msg.id + '" title="复制" aria-label="复制">' + AI.icon('copy') + '</button>'
+          + '<button type="button" data-act="retry" data-id="' + msg.id + '" title="重试" aria-label="重试">' + AI.icon('retry') + '</button>'
+          + '<button type="button" data-act="delete" data-id="' + msg.id + '" title="删除" aria-label="删除">' + AI.icon('trash') + '</button>'
+          + '</div>';
+      }
 
       var siblings = siblingsOf(msg);
       var branchNav = '';
@@ -779,8 +804,11 @@
       if (msg.compacted == 1) { flags += '<span class="badge">已压缩</span>'; }
 
       return '<div class="msg ' + msg.role + '" data-id="' + msg.id + '">'
-        + '<div class="meta">' + (msg.role === 'user' ? '主人' : (msg.role === 'assistant' ? '助手' : '系统')) + ' · ' + time + flags + branchNav + '</div>'
-        + body + actions + '</div>';
+        + body
+        + '<div class="msg-foot">'
+        + '<span class="msg-time">' + AI.escape(time) + '</span>'
+        + flags + branchNav + actions
+        + '</div></div>';
     }
 
     function renderMessages() {
@@ -789,10 +817,11 @@
       var systemRows = state.messages.filter(function (m) { return m.role === 'system'; });
       var html = systemRows.map(function (m) {
         var isSummary = String(m.content).indexOf('[上下文摘要]') === 0;
+        var time = '<div class="msg-foot"><span class="msg-time">' + AI.escape(AI.fmtTime(m.created_at)) + '</span></div>';
         if (isSummary) {
-          return '<div class="msg system" data-id="' + m.id + '"><details><summary style="cursor:pointer;font-size:12px;color:var(--fg-muted)">已压缩上下文摘要（点击展开）</summary><div class="body">' + AI.escape(m.content) + '</div></details></div>';
+          return '<div class="msg system" data-id="' + m.id + '"><details><summary style="cursor:pointer;font-size:12px;color:var(--fg-muted)">已压缩上下文摘要（点击展开）</summary><div class="body">' + AI.escape(m.content) + '</div></details>' + time + '</div>';
         }
-        return '<div class="msg system" data-id="' + m.id + '"><div class="meta">系统 · ' + AI.fmtTime(m.created_at) + '</div><div class="body">' + AI.escape(m.content) + '</div></div>';
+        return '<div class="msg system" data-id="' + m.id + '"><div class="body">' + AI.escape(m.content) + '</div>' + time + '</div>';
       }).join('');
       html += path.map(messageHtml).join('');
       if (!html) {
