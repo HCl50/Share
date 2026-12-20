@@ -12,6 +12,7 @@ namespace App\Chat;
 use App\Core\DB;
 use App\Memory\Retriever;
 use App\Model\ModelRepo;
+use App\Model\OpenAIClient;
 
 class ChatService
 {
@@ -195,15 +196,61 @@ class ChatService
 
     public static function touchSession($sessionId, $firstUserText = null)
     {
+        DB::exec('UPDATE sessions SET updated_at = ? WHERE id = ?', [DB::now(), (int) $sessionId]);
+    }
+
+    /** 会话里已有的对话消息数（不算 system 压缩摘要） */
+    public static function messageCount($sessionId)
+    {
+        return (int) DB::scalar("SELECT COUNT(*) FROM messages WHERE session_id = ? AND role <> 'system'", [(int) $sessionId]);
+    }
+
+    /**
+     * 用独立配置的标题模型，根据首条用户消息生成会话标题。
+     * 未配置/调用失败时回退为截断的首条消息；只更新仍处于默认标题的会话。
+     */
+    public static function generateTitle($sessionId, $firstUserText)
+    {
         $session = self::session($sessionId);
-        $now = DB::now();
-        if ($firstUserText !== null && $session && in_array($session['title'], ['新会话', '', null], true)) {
-            $title = trim(preg_replace('/\s+/u', ' ', $firstUserText));
-            $title = mb_substr($title, 0, 30);
-            DB::exec('UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?', [$title ?: '新会话', $now, (int) $sessionId]);
-        } else {
-            DB::exec('UPDATE sessions SET updated_at = ? WHERE id = ?', [$now, (int) $sessionId]);
+        if (!$session) {
+            return false;
         }
+        $text = trim(preg_replace('/\s+/u', ' ', (string) $firstUserText));
+        if ($text === '') {
+            return false;
+        }
+        $fallback = mb_substr($text, 0, 30);
+        $title = '';
+        try {
+            list($titleModel, $unused) = ModelRepo::titleModel();
+            if (!$titleModel) {
+                return false;
+            }
+            $system = "你是会话标题生成器。根据用户的第一条消息生成一个简短的中文会话标题，"
+                . "不超过 16 个字，概括主题即可；不要引号、不要句号、不要解释，只输出标题本身。";
+            $user = "用户第一条消息：\n" . mb_substr($text, 0, 1000);
+            $res = OpenAIClient::completeWithModel($titleModel, $system, $user, 8, 60);
+            $raw = trim((string) ($res['content'] ?? ''));
+            $raw = preg_replace('/^["\'「『《]+|["\'」』》]+$/u', '', $raw);
+            $raw = preg_replace('/[\r\n]+/u', ' ', (string) $raw);
+            $title = trim((string) $raw, " \t\n\r\0\x0B。.!！?？:：");
+            if ($title === '') {
+                $title = $fallback;
+            }
+            $title = mb_substr($title, 0, 30);
+        } catch (\Throwable $e) {
+            app_log('title', '生成会话标题失败，使用首条消息兜底：' . $e->getMessage());
+            $title = $fallback;
+        }
+        if ($title === '') {
+            return false;
+        }
+        // 用户可能已手动重命名；只在标题仍是默认值时写入
+        DB::exec(
+            "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND (title IS NULL OR title IN ('新会话', ''))",
+            [$title, DB::now(), (int) $sessionId]
+        );
+        return true;
     }
 
     // ---------------------------------------------------------------

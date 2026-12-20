@@ -11,8 +11,8 @@
   }
 
   function reloadSoon(msg) {
-    if (msg) { window.alert(msg); }
-    window.location.reload();
+    if (!msg) { window.location.reload(); return; }
+    AI.alert('提示', msg).then(function () { window.location.reload(); });
   }
 
   // ---------------------------------------------------------------
@@ -68,19 +68,27 @@
       btn.addEventListener('click', function () { selectMode(btn.getAttribute('data-mode')); });
     });
 
-    var colorInput = document.getElementById('accent-color');
-    if (colorInput) {
-      colorInput.value = current.accent;
-      colorInput.addEventListener('input', function () {
-        current.accent = colorInput.value;
+    var hexInput = document.getElementById('accent-color-hex');
+    var preview = document.getElementById('accent-preview');
+    if (hexInput) {
+      hexInput.value = current.accent;
+      hexInput.addEventListener('input', function () {
+        var value = hexInput.value.trim();
+        if (!/^#[0-9a-fA-F]{6}$/.test(value)) { return; }
+        current.accent = value.toLowerCase();
+        if (preview) { preview.style.background = current.accent; }
         AI.saveTheme(current, true);
         persist();
+      });
+      hexInput.addEventListener('blur', function () {
+        hexInput.value = current.accent;
       });
     }
     document.querySelectorAll('[data-quick-color]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         current.accent = btn.getAttribute('data-quick-color');
-        if (colorInput) { colorInput.value = current.accent; }
+        if (hexInput) { hexInput.value = current.accent; }
+        if (preview) { preview.style.background = current.accent; }
         AI.saveTheme(current, true);
         persist();
       });
@@ -125,7 +133,7 @@
         }
         reloadSoon(editId ? '已保存' : '已添加');
       } catch (err) {
-        window.alert(err.message);
+        AI.alert('操作失败', err.message);
       }
     });
 
@@ -157,11 +165,12 @@
 
     document.querySelectorAll('[data-delete-model]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        if (!window.confirm('删除这个模型？引用它的默认/辅助模型设置会被清空。')) { return; }
+        var okDeleteModel = await AI.confirm('删除模型', '删除这个模型？引用它的默认 / 辅助 / 标题模型设置会被清空。', { danger: true, confirmText: '删除' });
+        if (!okDeleteModel) { return; }
         try {
           await AI.api('/admin/models/' + btn.getAttribute('data-delete-model'), { method: 'DELETE' });
           reloadSoon();
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
 
@@ -176,7 +185,7 @@
         } catch (err) {
           importBtn.disabled = false;
           importBtn.textContent = '从 /v1/models 导入';
-          window.alert(err.message);
+          AI.alert('操作失败', err.message);
         }
       });
     }
@@ -204,6 +213,7 @@
       document.getElementById('memory-dialog-title').textContent = memory ? '编辑记忆' : '新增记忆';
       form.content.value = memory ? memory.content : '';
       form.category.value = memory ? memory.category : 'fact';
+      form.category.dispatchEvent(new Event('change', { bubbles: true }));
       form.importance.value = memory ? memory.importance : 5;
       form.keywords.value = memory ? memory.keywords : '';
       chainBox.innerHTML = '';
@@ -238,7 +248,7 @@
         }
         dialog.close();
         reloadSoon();
-      } catch (err) { window.alert(err.message); }
+      } catch (err) { AI.alert('操作失败', err.message); }
     });
 
     document.querySelectorAll('[data-memory-edit]').forEach(function (btn) {
@@ -259,7 +269,7 @@
         try {
           await AI.api('/admin/memories/' + btn.getAttribute('data-memory-pin'), { method: 'PATCH', body: { pin: true } });
           reloadSoon('已置顶为最高重要性');
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
 
@@ -268,17 +278,18 @@
         try {
           await AI.api('/admin/memories/' + btn.getAttribute('data-memory-archive'), { method: 'PATCH', body: { toggle_archive: true } });
           reloadSoon();
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
 
     document.querySelectorAll('[data-memory-delete]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        if (!window.confirm('永久删除这条记忆？')) { return; }
+        var okDeleteMemory = await AI.confirm('删除记忆', '永久删除这条记忆？', { danger: true, confirmText: '删除' });
+        if (!okDeleteMemory) { return; }
         try {
           await AI.api('/admin/memories/' + btn.getAttribute('data-memory-delete'), { method: 'DELETE' });
           reloadSoon();
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
 
@@ -298,7 +309,7 @@
           document.getElementById('memory-dialog-title').textContent = '记忆替代链';
           setEditMode(false);
           if (!dialog.open) { dialog.showModal(); }
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
   }
@@ -324,10 +335,13 @@
 
     if (registerBtn) {
       registerBtn.addEventListener('click', async function () {
-        var name = window.prompt('给这枚通行密钥起个名字（例如 iPhone / MacBook Touch ID）', '通行密钥');
+        var name = await AI.prompt('绑定通行密钥', '通行密钥', {
+          message: '给这枚通行密钥起个名字（例如 iPhone / MacBook Touch ID）',
+          placeholder: '通行密钥名称'
+        });
         if (name === null) { return; }
         if (!window.PublicKeyCredential) {
-          window.alert('当前浏览器不支持通行密钥');
+          AI.alert('提示', '当前浏览器不支持通行密钥');
           return;
         }
         registerBtn.disabled = true;
@@ -355,7 +369,7 @@
           reloadSoon('通行密钥已绑定');
         } catch (err) {
           registerBtn.disabled = false;
-          if (err && err.name !== 'NotAllowedError') { window.alert(err.message || '绑定失败'); }
+          if (err && err.name !== 'NotAllowedError') { AI.alert('操作失败', err.message || '绑定失败'); }
         }
       });
     }
@@ -363,35 +377,40 @@
     document.querySelectorAll('[data-passkey-rename]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
         var current = btn.closest('tr').getAttribute('data-name');
-        var name = window.prompt('重命名通行密钥', current);
+        var name = await AI.prompt('重命名通行密钥', current);
         if (name === null || !name.trim()) { return; }
         try {
           await AI.api('/admin/passkeys/' + btn.getAttribute('data-passkey-rename'), { method: 'PATCH', body: { name: name.trim() } });
           reloadSoon();
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
 
     document.querySelectorAll('[data-passkey-delete]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        if (!window.confirm('删除这枚通行密钥？')) { return; }
+        var okDeletePasskey = await AI.confirm('删除通行密钥', '删除这枚通行密钥？', { danger: true, confirmText: '删除' });
+        if (!okDeletePasskey) { return; }
         try {
           await AI.api('/admin/passkeys/' + btn.getAttribute('data-passkey-delete'), { method: 'DELETE' });
           reloadSoon();
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
 
     document.querySelectorAll('[data-passkey-clear]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        var password = window.prompt('这枚密钥被标记为可疑，请输入密码复核');
+        var password = await AI.prompt('密码复核', '', {
+          message: '这枚密钥被标记为可疑，请输入密码复核',
+          inputType: 'password',
+          placeholder: '密码'
+        });
         if (!password) { return; }
         try {
           await AI.api('/admin/passkeys/' + btn.getAttribute('data-passkey-clear'), {
             method: 'PATCH', body: { clear_suspicious: true, password: password }
           });
           reloadSoon('已复核并清除可疑标记');
-        } catch (err) { window.alert(err.message); }
+        } catch (err) { AI.alert('操作失败', err.message); }
       });
     });
   }

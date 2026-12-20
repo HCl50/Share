@@ -48,13 +48,15 @@ $quickColors = ['#16181d', '#4f46e5', '#2f6f4f', '#a4642b', '#b25b78', '#dda15e'
   <section class="card">
     <h2>强调色</h2>
     <div class="swatches">
-      <input class="color-input" type="color" id="accent-color" value="<?= e($settings['accent_color']) ?>" aria-label="自定义强调色">
+      <span class="accent-preview" id="accent-preview" style="background:<?= e($settings['accent_color']) ?>"></span>
+      <input class="input accent-hex" id="accent-color-hex" type="text" maxlength="7" value="<?= e($settings['accent_color']) ?>"
+             placeholder="#16181d" aria-label="强调色十六进制值" spellcheck="false">
       <?php foreach ($quickColors as $color): ?>
         <button type="button" data-quick-color="<?= e($color) ?>" style="background:<?= e($color) ?>" aria-label="使用 <?= e($color) ?>"></button>
       <?php endforeach; ?>
     </div>
     <p class="hint" style="margin-top:10px">
-      按钮文字颜色会按相对亮度自动选黑或白（阈值 0.179）；同时派生 12% 透明度的浅底用于选中态与引用块。
+      在输入框填写十六进制颜色（如 <code>#4f46e5</code>）或点击快捷色块；按钮文字颜色会按相对亮度自动选黑或白（阈值 0.179），并派生 12% 透明度的浅底用于选中态与引用块。
     </p>
   </section>
 </main>

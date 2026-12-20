@@ -170,14 +170,22 @@ class OpenAIClient
     public static function auxComplete($system, $user, $timeout = 30, $maxTokens = 1200)
     {
         list($aux, $fallback) = ModelRepo::auxModel();
-        if (!$aux) {
+        $res = self::completeWithModel($aux, $system, $user, $timeout, $maxTokens);
+        $res['aux_fallback'] = $fallback;
+        return $res;
+    }
+
+    /** 用指定模型做一次性文本生成（辅助任务 / 会话标题生成等） */
+    public static function completeWithModel($model, $system, $user, $timeout = 30, $maxTokens = 1200)
+    {
+        if (!$model) {
             throw new ApiException('尚未配置可用模型', 'no_model');
         }
         $client = self::fromSettings();
         $client->timeout = max(5, (int) $timeout);
         $started = microtime(true);
         $res = $client->chat([
-            'model' => $aux['model_id'],
+            'model' => $model['model_id'],
             'messages' => [
                 ['role' => 'system', 'content' => $system],
                 ['role' => 'user', 'content' => $user],
@@ -185,16 +193,15 @@ class OpenAIClient
             'temperature' => 0.2,
             'max_tokens' => (int) $maxTokens,
         ]);
-        $res['model_row'] = $aux;
-        $res['aux_fallback'] = $fallback;
+        $res['model_row'] = $model;
 
-        // 辅助模型调用同样计入用量（is_aux=1），否则设置页「估算花费」会偏低
+        // 辅助性质调用同样计入用量（is_aux=1），否则设置页「估算花费」会偏低
         $usage = isset($res['usage']) && is_array($res['usage']) ? $res['usage'] : [];
         $promptTokens = isset($usage['prompt_tokens']) ? (int) $usage['prompt_tokens'] : \App\Chat\TokenEstimator::messages([['content' => $system], ['content' => $user]]);
         $completionTokens = isset($usage['completion_tokens']) ? (int) $usage['completion_tokens'] : \App\Chat\TokenEstimator::text($res['content']);
         \App\Stats\UsageService::log([
-            'model_id' => (int) $aux['id'],
-            'model_name' => $aux['model_id'],
+            'model_id' => (int) ($model['id'] ?? 0),
+            'model_name' => $model['model_id'],
             'is_aux' => 1,
             'prompt_tokens' => $promptTokens,
             'completion_tokens' => $completionTokens,

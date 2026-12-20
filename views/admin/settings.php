@@ -2,7 +2,12 @@
 /** @var array $settings */
 /** @var array $models */
 /** @var array|null $auxModel */
+/** @var array|null $titleModel */
 /** @var array $version */
+$siteNameValue = trim((string) ($settings['site_name'] ?? ''));
+if ($siteNameValue === '') {
+    $siteNameValue = site_name();
+}
 ?>
 <?php \App\Core\View::partial('partials/head', ['title' => '设置', 'theme' => $theme, 'csrf' => $csrf, 'adminScripts' => true, 'page' => 'settings']); ?>
 <?php \App\Core\View::partial('partials/admin_nav', ['active' => 'settings']); ?>
@@ -34,6 +39,19 @@
     <?php endif; ?>
     <div id="update-result" style="display:none;margin-top:12px"></div>
     <pre id="update-log" class="update-log" style="display:none"></pre>
+  </section>
+
+  <section class="card">
+    <h2>站点名称</h2>
+    <form method="post" action="<?= e(url('/admin/settings/site')) ?>">
+      <?= csrf_field() ?>
+      <div class="field" style="max-width:420px">
+        <label for="site_name">页面左上角显示的站点名称</label>
+        <input class="input" id="site_name" name="site_name" maxlength="100" required value="<?= e($siteNameValue) ?>">
+        <p class="hint">默认取安装时填写的站点名称（RP_NAME），在这里修改后会立即替换聊天页与后台左上角标题。</p>
+      </div>
+      <button class="btn btn-primary" type="submit">保存站点名称</button>
+    </form>
   </section>
 
   <section class="card">
@@ -83,6 +101,24 @@
               当前未单独配置辅助模型，将回退使用默认对话模型（可以用更便宜的小模型来省钱）。
             <?php else: ?>
               当前辅助模型：<?= e($auxModel ? $auxModel['display_name'] : '') ?>。
+            <?php endif; ?>
+          </p>
+        </div>
+        <div class="field">
+          <label for="title_model_id">会话标题模型（用小模型生成首条消息的标题）</label>
+          <select class="input select" id="title_model_id" name="title_model_id">
+            <option value="0" <?= empty($settings['title_model_id']) ? 'selected' : '' ?>>未配置（回退辅助模型 / 默认对话模型）</option>
+            <?php foreach ($models as $m): ?>
+              <option value="<?= (int) $m['id'] ?>" <?= (int) ($settings['title_model_id'] ?? 0) === (int) $m['id'] ? 'selected' : '' ?>>
+                <?= e($m['display_name']) ?> · <?= e($m['model_id']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+          <p class="hint">
+            <?php if (!empty($titleFallback)): ?>
+              当前未单独配置标题模型，将回退使用辅助模型 / 默认对话模型；建议选一个便宜的小模型。
+            <?php else: ?>
+              当前标题模型：<?= e($titleModel ? $titleModel['display_name'] : '') ?>。
             <?php endif; ?>
           </p>
         </div>

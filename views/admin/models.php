@@ -70,6 +70,7 @@
           <?php
           $isDefault = (int) $settings['default_model_id'] === (int) $m['id'];
           $isAux = (int) $settings['aux_model_id'] === (int) $m['id'];
+          $isTitle = (int) ($settings['title_model_id'] ?? 0) === (int) $m['id'];
           ?>
           <tr data-model-id="<?= e($m['model_id']) ?>"
               data-display-name="<?= e($m['display_name']) ?>"
@@ -88,6 +89,7 @@
               <?= (int) $m['enabled'] === 1 ? '<span class="badge badge-ok">启用</span>' : '<span class="badge">停用</span>' ?>
               <?php if ($isDefault): ?><span class="badge">默认</span><?php endif; ?>
               <?php if ($isAux): ?><span class="badge">辅助</span><?php endif; ?>
+              <?php if ($isTitle): ?><span class="badge">标题</span><?php endif; ?>
             </td>
             <td style="white-space:nowrap">
               <button class="btn btn-sm" type="button" data-edit-model="<?= (int) $m['id'] ?>">编辑</button>

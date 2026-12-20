@@ -85,6 +85,16 @@ function entry_url()
     return \App\Core\Url::entry();
 }
 
+/** 当前站点名称：优先 settings.site_name，否则回退安装时配置的 RP_NAME */
+function site_name()
+{
+    try {
+        return \App\Model\ModelRepo::siteName();
+    } catch (\Throwable $e) {
+        return \App\Core\Config::rpName() ?: '私人助手';
+    }
+}
+
 function csrf_field()
 {
     return \App\Core\CSRF::field();

@@ -879,6 +879,13 @@ function install_perform()
         }
         $settings = $pdo->prepare('INSERT IGNORE INTO settings (id, system_prompt, updated_at) VALUES (1, ?, ?)');
         $settings->execute([$prompt, $now]);
+        // 把安装时填写的站点名称写入 settings（旧库无该列时忽略，由 ModelRepo 自动补列后回退 RP_NAME）
+        try {
+            $site = $pdo->prepare("UPDATE settings SET site_name = ? WHERE id = 1 AND (site_name = '' OR site_name IS NULL)");
+            $site->execute([$cfg['rp_name']]);
+        } catch (Throwable $e) {
+            // ignore
+        }
 
         // 3. 写入 .env（先写临时文件再原子重命名）
         $envContent = install_build_env($cfg, $encryptionKey);

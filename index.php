@@ -126,6 +126,7 @@ $router->post('/admin/settings/system-prompt', [SettingsController::class, 'save
 $router->post('/admin/settings/api', [SettingsController::class, 'saveApi']);
 $router->post('/admin/settings/models', [SettingsController::class, 'saveModels']);
 $router->post('/admin/settings/update', [SettingsController::class, 'update']);
+$router->post('/admin/settings/site', [SettingsController::class, 'saveSiteName']);
 
 $router->get('/admin/models', [ModelController::class, 'index']);
 $router->post('/admin/models', [ModelController::class, 'create']);

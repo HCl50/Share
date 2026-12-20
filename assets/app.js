@@ -229,6 +229,255 @@
   };
 
   // ---------------------------------------------------------------
+  // 通用 UI：扁平图标 / 自定义弹窗 / 自定义下拉
+  // ---------------------------------------------------------------
+  AI.icon = function (name) {
+    var paths = {
+      copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+      edit: '<path d="M4 20h4l10.5-10.5a2 2 0 0 0-2.8-2.8L5.2 17.2 4 20z"/><path d="M13.5 6.5l4 4"/>',
+      retry: '<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/>',
+      trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>',
+      clear: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+      left: '<path d="M15 6l-6 6 6 6"/>',
+      right: '<path d="M9 6l6 6-6 6"/>',
+      pin: '<path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1L3.2 9.4l6.1-.9L12 3z"/>',
+      download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+      check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+      chevronDown: '<path d="M7 10l5 5 5-5"/>',
+      chevronRight: '<path d="M9 6l6 6-6 6"/>',
+      dots: '<circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/>'
+    };
+    return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      + (paths[name] || '') + '</svg>';
+  };
+
+  /** 自定义弹窗，替代原生 alert / confirm / prompt */
+  AI.dialog = function (opts) {
+    return new Promise(function (resolve) {
+      var overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      var box = document.createElement('div');
+      box.className = 'modal-box';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      var title = document.createElement('h3');
+      title.textContent = opts.title || '';
+      box.appendChild(title);
+      if (opts.message) {
+        var msg = document.createElement('p');
+        msg.className = 'modal-text';
+        msg.textContent = opts.message;
+        box.appendChild(msg);
+      }
+      var field = null;
+      if (opts.input) {
+        if (opts.multiline) {
+          field = document.createElement('textarea');
+          field.className = 'textarea';
+          field.rows = 4;
+        } else {
+          field = document.createElement('input');
+          field.className = 'input';
+          field.type = opts.inputType || 'text';
+        }
+        if (opts.placeholder) { field.placeholder = opts.placeholder; }
+        field.value = opts.value == null ? '' : String(opts.value);
+        box.appendChild(field);
+      }
+      var actions = document.createElement('div');
+      actions.className = 'modal-actions';
+      if (opts.cancelText !== null) {
+        var cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn';
+        cancel.textContent = opts.cancelText || '取消';
+        cancel.addEventListener('click', function () { close(null); });
+        actions.appendChild(cancel);
+      }
+      var ok = document.createElement('button');
+      ok.type = 'button';
+      ok.className = 'btn ' + (opts.danger ? 'btn-danger-solid' : 'btn-primary');
+      ok.textContent = opts.confirmText || '确定';
+      ok.addEventListener('click', function () { close(opts.input ? field.value : true); });
+      actions.appendChild(ok);
+      box.appendChild(actions);
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+
+      function onKey(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          close(null);
+        } else if (e.key === 'Enter') {
+          if (opts.multiline && !(e.ctrlKey || e.metaKey)) { return; }
+          e.preventDefault();
+          close(opts.input ? field.value : true);
+        }
+      }
+      function close(val) {
+        document.removeEventListener('keydown', onKey);
+        overlay.remove();
+        resolve(val);
+      }
+      overlay.addEventListener('mousedown', function (e) {
+        if (e.target === overlay) { close(null); }
+      });
+      document.addEventListener('keydown', onKey);
+      setTimeout(function () {
+        if (field) { field.focus(); if (field.select) { field.select(); } }
+        else { ok.focus(); }
+      }, 0);
+    });
+  };
+
+  AI.confirm = function (title, message, opts) {
+    opts = opts || {};
+    return AI.dialog({
+      title: title,
+      message: message,
+      confirmText: opts.confirmText || '确定',
+      cancelText: opts.cancelText || '取消',
+      danger: !!opts.danger
+    }).then(function (result) { return result === true; });
+  };
+
+  AI.prompt = function (title, value, opts) {
+    opts = opts || {};
+    return AI.dialog({
+      title: title,
+      message: opts.message || '',
+      value: value,
+      input: true,
+      multiline: !!opts.multiline,
+      inputType: opts.inputType || 'text',
+      placeholder: opts.placeholder || '',
+      confirmText: opts.confirmText || '确定',
+      cancelText: opts.cancelText || '取消'
+    }).then(function (result) { return result === null ? null : String(result); });
+  };
+
+  AI.alert = function (title, message) {
+    return AI.dialog({ title: title, message: message, confirmText: '知道了', cancelText: null })
+      .then(function () { return true; });
+  };
+
+  AI.toast = function (message) {
+    var box = document.createElement('div');
+    box.className = 'toast';
+    box.textContent = message;
+    document.body.appendChild(box);
+    setTimeout(function () {
+      box.classList.add('out');
+      setTimeout(function () { box.remove(); }, 180);
+    }, 1500);
+  };
+
+  var openSelectWrap = null;
+
+  /** 把所有原生 select 替换成统一样式的自定义下拉，原生 select 仅用于表单提交 */
+  AI.enhanceSelects = function (root) {
+    var scope = root || document;
+    scope.querySelectorAll('select').forEach(function (sel) {
+      if (sel.getAttribute('data-cselect') === '1') { return; }
+      sel.setAttribute('data-cselect', '1');
+      var wrap = document.createElement('div');
+      wrap.className = 'cselect';
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.appendChild(sel);
+      sel.classList.add('cselect-native');
+      sel.setAttribute('tabindex', '-1');
+      sel.setAttribute('aria-hidden', 'true');
+
+      var trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'cselect-trigger input';
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      var label = document.createElement('span');
+      label.className = 'cselect-label';
+      var arrow = document.createElement('span');
+      arrow.className = 'cselect-arrow';
+      arrow.innerHTML = AI.icon('chevronDown');
+      trigger.appendChild(label);
+      trigger.appendChild(arrow);
+
+      var menu = document.createElement('div');
+      menu.className = 'cselect-menu';
+      menu.hidden = true;
+      menu.setAttribute('role', 'listbox');
+      wrap.appendChild(trigger);
+      wrap.appendChild(menu);
+
+      function sync() {
+        var opt = sel.options[sel.selectedIndex];
+        label.textContent = opt ? opt.textContent.trim() : '';
+      }
+      function closeMenu() {
+        menu.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+        if (openSelectWrap === wrap) { openSelectWrap = null; }
+      }
+      function renderMenu() {
+        menu.innerHTML = '';
+        Array.prototype.forEach.call(sel.options, function (opt, idx) {
+          var item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'cselect-option' + (idx === sel.selectedIndex ? ' selected' : '');
+          item.textContent = opt.textContent.trim();
+          if (opt.disabled) { item.disabled = true; }
+          item.addEventListener('click', function (e) {
+            e.stopPropagation();
+            sel.selectedIndex = idx;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            sync();
+            closeMenu();
+          });
+          menu.appendChild(item);
+        });
+      }
+      trigger.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var wasOpen = !menu.hidden;
+        if (openSelectWrap && openSelectWrap !== wrap) {
+          var prevMenu = openSelectWrap.querySelector('.cselect-menu');
+          var prevTrigger = openSelectWrap.querySelector('.cselect-trigger');
+          if (prevMenu) { prevMenu.hidden = true; }
+          if (prevTrigger) { prevTrigger.setAttribute('aria-expanded', 'false'); }
+        }
+        if (wasOpen) { closeMenu(); return; }
+        renderMenu();
+        menu.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+        openSelectWrap = wrap;
+      });
+      sel.addEventListener('change', sync);
+      if (sel.form) {
+        sel.form.addEventListener('reset', function () { setTimeout(sync, 0); });
+      }
+      sync();
+    });
+  };
+
+  document.addEventListener('click', function () {
+    if (openSelectWrap) {
+      var menu = openSelectWrap.querySelector('.cselect-menu');
+      var trigger = openSelectWrap.querySelector('.cselect-trigger');
+      if (menu) { menu.hidden = true; }
+      if (trigger) { trigger.setAttribute('aria-expanded', 'false'); }
+      openSelectWrap = null;
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && openSelectWrap) {
+      var menu = openSelectWrap.querySelector('.cselect-menu');
+      var trigger = openSelectWrap.querySelector('.cselect-trigger');
+      if (menu) { menu.hidden = true; }
+      if (trigger) { trigger.setAttribute('aria-expanded', 'false'); }
+      openSelectWrap = null;
+    }
+  });
+
+  // ---------------------------------------------------------------
   // 登录页：密码 + Conditional UI 通行密钥
   // ---------------------------------------------------------------
   function initLogin() {
@@ -238,7 +487,7 @@
     var busy = false;
 
     function showError(msg) {
-      if (!errorBox) { window.alert(msg); return; }
+      if (!errorBox) { AI.alert('登录失败', msg); return; }
       errorBox.textContent = msg;
       errorBox.style.display = 'block';
     }
@@ -307,16 +556,22 @@
     var app = document.getElementById('chat-app');
     if (!app) { return; }
 
+    var defaultModelId = app.getAttribute('data-default-model-id');
+    var savedEffort = localStorage.getItem('ai-reasoning-effort') || 'medium';
+    if (['low', 'medium', 'high'].indexOf(savedEffort) < 0) { savedEffort = 'medium'; }
     var state = {
       sessionId: app.getAttribute('data-session-id') ? Number(app.getAttribute('data-session-id')) : 0,
       sessions: [],
       messages: [],
       children: {},
-      modelId: 0,
+      modelId: defaultModelId ? Number(defaultModelId) : 0,
+      deepThinking: localStorage.getItem('ai-deep-thinking') === '1',
+      reasoningEffort: savedEffort,
       streaming: false,
       abort: null,
       branch: {},
-      autoScroll: true
+      autoScroll: true,
+      menuSessionId: 0
     };
 
     var els = {
@@ -327,12 +582,67 @@
       send: document.getElementById('send'),
       stop: document.getElementById('stop'),
       title: document.getElementById('session-title'),
-      model: document.getElementById('model-select'),
       notice: document.getElementById('notice'),
-      topActions: document.getElementById('top-actions'),
-      drawerMask: document.getElementById('drawer-mask')
+      drawerMask: document.getElementById('drawer-mask'),
+      sessionMenu: document.getElementById('session-menu'),
+      modelTrigger: document.getElementById('model-menu-trigger'),
+      modelTriggerLabel: document.getElementById('model-trigger-label'),
+      modelMenu: document.getElementById('model-menu'),
+      modelOptionList: document.getElementById('model-option-list'),
+      deepSwitch: document.getElementById('deep-thinking-switch'),
+      reasoningEffort: document.getElementById('reasoning-effort')
     };
-    if (els.model && els.model.value) { state.modelId = Number(els.model.value); }
+
+    var effortLabels = { low: '低', medium: '中', high: '高' };
+
+    function currentModelName() {
+      if (!els.modelOptionList) { return '未配置模型'; }
+      var selected = els.modelOptionList.querySelector('.menu-option.selected');
+      if (selected) { return selected.getAttribute('data-model-name') || '模型'; }
+      var any = els.modelOptionList.querySelector('.menu-option');
+      return any ? (any.getAttribute('data-model-name') || '模型') : '未配置模型';
+    }
+
+    function syncModelUI() {
+      if (els.modelOptionList) {
+        els.modelOptionList.querySelectorAll('.menu-option').forEach(function (btn) {
+          btn.classList.toggle('selected', Number(btn.getAttribute('data-model-id')) === state.modelId);
+        });
+        // 若之前没有默认选中项，则选中第一个可用模型
+        if (!els.modelOptionList.querySelector('.menu-option.selected')) {
+          var first = els.modelOptionList.querySelector('.menu-option');
+          if (first) {
+            state.modelId = Number(first.getAttribute('data-model-id'));
+            first.classList.add('selected');
+          }
+        }
+      }
+      if (els.modelTriggerLabel) {
+        var label = currentModelName();
+        if (state.deepThinking) { label += ' · 思考' + (effortLabels[state.reasoningEffort] || '中'); }
+        els.modelTriggerLabel.textContent = label;
+      }
+      if (els.deepSwitch) {
+        els.deepSwitch.setAttribute('aria-checked', state.deepThinking ? 'true' : 'false');
+        els.deepSwitch.classList.toggle('on', state.deepThinking);
+      }
+      if (els.reasoningEffort) {
+        els.reasoningEffort.classList.toggle('disabled', !state.deepThinking);
+        els.reasoningEffort.querySelectorAll('button[data-effort]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-effort') === state.reasoningEffort);
+        });
+      }
+    }
+
+    function closeModelMenu() {
+      if (els.modelMenu) { els.modelMenu.hidden = true; }
+      if (els.modelTrigger) { els.modelTrigger.setAttribute('aria-expanded', 'false'); }
+    }
+
+    function closeSessionMenu() {
+      if (els.sessionMenu) { els.sessionMenu.hidden = true; }
+      state.menuSessionId = 0;
+    }
 
     function setNotice(text) {
       if (!els.notice) { return; }
@@ -359,17 +669,13 @@
         return;
       }
       els.sessionList.innerHTML = state.sessions.map(function (s) {
+        var pinned = Number(s.pinned) === 1;
         return '<div class="session-item' + (Number(s.id) === state.sessionId ? ' active' : '') + '" data-id="' + s.id + '">'
-          + (s.pinned == 1 ? '<span class="pin">★</span>' : '')
+          + (pinned ? '<span class="pin" title="已置顶">' + AI.icon('pin') + '</span>' : '')
           + '<span class="title">' + AI.escape(s.title) + '</span>'
+          + '<button class="session-menu-btn" type="button" data-session-menu="' + s.id + '" title="会话选项" aria-label="会话选项">' + AI.icon('dots') + '</button>'
           + '</div>';
       }).join('');
-      els.sessionList.querySelectorAll('.session-item').forEach(function (item) {
-        item.addEventListener('click', function () {
-          openSession(Number(item.getAttribute('data-id')));
-          app.classList.remove('drawer-open');
-        });
-      });
     }
 
     async function refreshSessions(q) {
@@ -387,13 +693,8 @@
       state.messages = data.messages || [];
       state.children = data.children || {};
       if (els.title) { els.title.textContent = data.session.title; }
-      if (els.topActions) { els.topActions.style.visibility = 'visible'; }
       if (data.compact_fused) { setNotice('本会话自动压缩已熔断，正在使用滑动窗口保底。'); }
       else { setNotice(''); }
-      var md = document.getElementById('export-md');
-      var json = document.getElementById('export-json');
-      if (md) { md.href = AI.url('/export/' + id + '?format=md'); }
-      if (json) { json.href = AI.url('/export/' + id + '?format=json'); }
       renderMessages();
       localStorage.setItem('ai-last-session', String(id));
     }
@@ -448,10 +749,10 @@
     function messageHtml(msg) {
       var time = AI.fmtTime(msg.created_at);
       var actions = '<div class="msg-actions">'
-        + '<button data-act="copy" data-id="' + msg.id + '">复制</button>'
-        + (msg.role === 'user' ? '<button data-act="edit" data-id="' + msg.id + '">编辑</button>' : '')
-        + (msg.role === 'assistant' ? '<button data-act="retry" data-id="' + msg.id + '">重试</button>' : '')
-        + '<button data-act="delete" data-id="' + msg.id + '">删除</button>'
+        + '<button type="button" data-act="copy" data-id="' + msg.id + '" title="复制" aria-label="复制">' + AI.icon('copy') + '</button>'
+        + (msg.role === 'user' ? '<button type="button" data-act="edit" data-id="' + msg.id + '" title="编辑" aria-label="编辑">' + AI.icon('edit') + '</button>' : '')
+        + (msg.role === 'assistant' ? '<button type="button" data-act="retry" data-id="' + msg.id + '" title="重试" aria-label="重试">' + AI.icon('retry') + '</button>' : '')
+        + '<button type="button" data-act="delete" data-id="' + msg.id + '" title="删除" aria-label="删除">' + AI.icon('trash') + '</button>'
         + '</div>';
 
       var siblings = siblingsOf(msg);
@@ -459,9 +760,9 @@
       if (siblings.length > 1) {
         var idx = siblings.findIndex(function (s) { return s.id === msg.id; });
         branchNav = '<span class="branch-nav">'
-          + '<button data-act="prev-branch" data-parent="' + (msg.parent_id || 0) + '">‹</button>'
+          + '<button type="button" data-act="prev-branch" data-parent="' + (msg.parent_id || 0) + '" title="上一条分支" aria-label="上一条分支">' + AI.icon('left') + '</button>'
           + (idx + 1) + '/' + siblings.length
-          + '<button data-act="next-branch" data-parent="' + (msg.parent_id || 0) + '">›</button>'
+          + '<button type="button" data-act="next-branch" data-parent="' + (msg.parent_id || 0) + '" title="下一条分支" aria-label="下一条分支">' + AI.icon('right') + '</button>'
           + '</span>';
       }
 
@@ -542,34 +843,35 @@
     }
 
     function flashButton(text) {
-      var temp = document.createElement('div');
-      temp.className = 'notice-line';
-      temp.textContent = text;
-      temp.style.position = 'fixed';
-      temp.style.left = '50%';
-      temp.style.bottom = '96px';
-      temp.style.transform = 'translateX(-50%)';
-      temp.style.zIndex = '80';
-      document.body.appendChild(temp);
-      setTimeout(function () { temp.remove(); }, 1200);
+      AI.toast(text);
     }
 
     async function editMessage(id) {
       var msg = state.messages.find(function (m) { return m.id === id; });
       if (!msg) { return; }
-      var content = window.prompt('编辑消息（会创建新分支，旧分支保留）', msg.content);
+      var content = await AI.prompt('编辑消息', msg.content, {
+        message: '会创建新分支，旧分支保留',
+        multiline: true,
+        confirmText: '保存并重新生成'
+      });
       if (content === null || content.trim() === '') { return; }
       try {
         var res = await AI.api('/messages/' + id, { method: 'PATCH', body: { content: content.trim() } });
         await refreshMessages();
-        await stream('/chat/regenerate', { message_id: res.message_id, model_id: state.modelId });
+        await stream('/chat/regenerate', {
+          message_id: res.message_id,
+          model_id: state.modelId,
+          deep_thinking: state.deepThinking ? 1 : 0,
+          reasoning_effort: state.reasoningEffort
+        });
       } catch (e) {
         setNotice(e.message);
       }
     }
 
     async function deleteMessage(id) {
-      if (!window.confirm('删除这条消息？')) { return; }
+      var ok = await AI.confirm('删除消息', '删除这条消息？', { danger: true, confirmText: '删除' });
+      if (!ok) { return; }
       try {
         await AI.api('/messages/' + id, { method: 'DELETE' });
         await refreshMessages();
@@ -631,7 +933,14 @@
       renderMessages();
       renderThinking();
 
-      await stream('/chat/complete', { session_id: state.sessionId, content: text, model_id: state.modelId || null, parent_id: parentId });
+      await stream('/chat/complete', {
+        session_id: state.sessionId,
+        content: text,
+        model_id: state.modelId || null,
+        parent_id: parentId,
+        deep_thinking: state.deepThinking ? 1 : 0,
+        reasoning_effort: state.reasoningEffort
+      });
     }
 
     function renderThinking() {
@@ -725,6 +1034,11 @@
               setNotice((obj.error && obj.error.message) || '生成失败');
             } else if (evt === 'done') {
               stopThinking();
+              if (obj.session_title && state.sessionId) {
+                var current = state.sessions.find(function (s) { return Number(s.id) === state.sessionId; });
+                if (current) { current.title = obj.session_title; renderSessions(); }
+                if (els.title) { els.title.textContent = obj.session_title; }
+              }
             } else if (obj.delta !== undefined) {
               content += obj.delta;
               if (bodyEl) {
@@ -783,34 +1097,81 @@
       if (state.streaming) { return; }
       renderMessages();
       renderThinking();
-      await stream('/chat/regenerate', { message_id: id, model_id: state.modelId || null });
+      await stream('/chat/regenerate', {
+        message_id: id,
+        model_id: state.modelId || null,
+        deep_thinking: state.deepThinking ? 1 : 0,
+        reasoning_effort: state.reasoningEffort
+      });
     }
 
-    // ---- 会话操作 ----
-    async function sessionAction(act) {
-      if (!state.sessionId) { return; }
+    // ---- 会话操作菜单 ----
+    function sessionById(id) {
+      return state.sessions.find(function (s) { return Number(s.id) === Number(id); });
+    }
+
+    function openSessionMenu(id, anchor) {
+      if (!els.sessionMenu) { return; }
+      var s = sessionById(id);
+      if (!s) { return; }
+      state.menuSessionId = Number(id);
+      var pinned = Number(s.pinned) === 1;
+      els.sessionMenu.innerHTML =
+        '<button type="button" class="ctx-item" data-menu-act="rename">' + AI.icon('edit') + '<span>重命名</span></button>'
+        + '<button type="button" class="ctx-item" data-menu-act="pin">' + AI.icon('pin') + '<span>' + (pinned ? '取消置顶' : '置顶') + '</span></button>'
+        + '<button type="button" class="ctx-item" data-menu-act="export" aria-expanded="false">' + AI.icon('download') + '<span>导出</span><span class="ctx-arrow">' + AI.icon('chevronRight') + '</span></button>'
+        + '<div class="ctx-submenu" hidden>'
+        + '<button type="button" class="ctx-item" data-menu-act="export-md"><span>Markdown (.md)</span></button>'
+        + '<button type="button" class="ctx-item" data-menu-act="export-json"><span>JSON (.json)</span></button>'
+        + '</div>'
+        + '<div class="ctx-divider"></div>'
+        + '<button type="button" class="ctx-item" data-menu-act="clear">' + AI.icon('clear') + '<span>清空消息</span></button>'
+        + '<button type="button" class="ctx-item danger" data-menu-act="delete">' + AI.icon('trash') + '<span>删除会话</span></button>';
+      els.sessionMenu.hidden = false;
+      closeModelMenu();
+      var rect = anchor.getBoundingClientRect();
+      var menuWidth = els.sessionMenu.offsetWidth || 176;
+      var menuHeight = els.sessionMenu.offsetHeight || 220;
+      var left = Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8);
+      left = Math.max(8, left);
+      var top = rect.bottom + 6;
+      if (top + menuHeight > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - menuHeight - 6);
+      }
+      els.sessionMenu.style.left = left + 'px';
+      els.sessionMenu.style.top = top + 'px';
+    }
+
+    async function handleSessionMenuAction(id, act) {
+      id = Number(id);
+      if (!id) { return; }
+      var s = sessionById(id);
       try {
         if (act === 'rename') {
-          var current = els.title ? els.title.textContent : '';
-          var title = window.prompt('重命名会话', current);
+          var current = s ? s.title : (els.title ? els.title.textContent : '');
+          var title = await AI.prompt('重命名会话', current);
           if (title === null || title.trim() === '') { return; }
-          await AI.api('/sessions/' + state.sessionId, { method: 'PATCH', body: { title: title.trim() } });
-          if (els.title) { els.title.textContent = title.trim(); }
+          await AI.api('/sessions/' + id, { method: 'PATCH', body: { title: title.trim() } });
+          if (id === state.sessionId && els.title) { els.title.textContent = title.trim(); }
         } else if (act === 'pin') {
-          var session = state.sessions.find(function (s) { return Number(s.id) === state.sessionId; });
-          var pinned = session && Number(session.pinned) === 1 ? 0 : 1;
-          await AI.api('/sessions/' + state.sessionId, { method: 'PATCH', body: { pinned: pinned } });
+          var pinned = s && Number(s.pinned) === 1 ? 0 : 1;
+          await AI.api('/sessions/' + id, { method: 'PATCH', body: { pinned: pinned } });
         } else if (act === 'clear') {
-          if (!window.confirm('清空该会话的全部消息？此操作不可撤销。')) { return; }
-          await AI.api('/sessions/' + state.sessionId + '/clear', { method: 'POST', body: {} });
-          await refreshMessages();
+          var okClear = await AI.confirm('清空消息', '清空该会话的全部消息？此操作不可撤销。', { danger: true, confirmText: '清空' });
+          if (!okClear) { return; }
+          await AI.api('/sessions/' + id + '/clear', { method: 'POST', body: {} });
+          if (id === state.sessionId) { await refreshMessages(); }
         } else if (act === 'delete') {
-          if (!window.confirm('删除该会话？')) { return; }
-          await AI.api('/sessions/' + state.sessionId, { method: 'DELETE' });
-          newSession();
+          var okDelete = await AI.confirm('删除会话', '删除该会话及其全部消息？', { danger: true, confirmText: '删除' });
+          if (!okDelete) { return; }
+          await AI.api('/sessions/' + id, { method: 'DELETE' });
+          if (id === state.sessionId) { newSession(); }
+        } else if (act === 'export-md') {
+          window.location.href = AI.url('/export/' + id + '?format=md');
+        } else if (act === 'export-json') {
+          window.location.href = AI.url('/export/' + id + '?format=json');
         }
         await refreshSessions();
-        if (act === 'pin') { renderSessions(); }
       } catch (e) {
         setNotice(e.message);
       }
@@ -835,13 +1196,6 @@
       });
       els.input.focus();
     }
-    if (els.model) {
-      els.model.addEventListener('change', function () {
-        state.modelId = Number(els.model.value) || 0;
-        setNotice('已临时切换模型，仅本次会话有效（刷新后回到默认模型）。');
-        setTimeout(function () { setNotice(''); }, 2600);
-      });
-    }
     if (els.search) {
       var timer = null;
       els.search.addEventListener('input', function () {
@@ -850,11 +1204,100 @@
         timer = setTimeout(function () { refreshSessions(q); }, 220);
       });
     }
-    document.querySelectorAll('[data-session-act]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        sessionAction(btn.getAttribute('data-session-act'));
+
+    // ---- 模型 / 深度思考弹出菜单 ----
+    syncModelUI();
+    if (els.modelTrigger && els.modelMenu) {
+      els.modelTrigger.addEventListener('click', function (e) {
+        e.stopPropagation();
+        closeSessionMenu();
+        var openNow = els.modelMenu.hidden;
+        els.modelMenu.hidden = !openNow;
+        els.modelTrigger.setAttribute('aria-expanded', openNow ? 'true' : 'false');
       });
+      els.modelMenu.addEventListener('click', function (e) { e.stopPropagation(); });
+      if (els.modelOptionList) {
+        els.modelOptionList.addEventListener('click', function (e) {
+          var btn = e.target.closest('.menu-option');
+          if (!btn) { return; }
+          state.modelId = Number(btn.getAttribute('data-model-id')) || 0;
+          syncModelUI();
+          closeModelMenu();
+          AI.toast('已切换模型：' + currentModelName() + '（仅本次会话有效）');
+        });
+      }
+      if (els.deepSwitch) {
+        els.deepSwitch.addEventListener('click', function (e) {
+          e.stopPropagation();
+          state.deepThinking = !state.deepThinking;
+          try { localStorage.setItem('ai-deep-thinking', state.deepThinking ? '1' : '0'); } catch (err) { /* ignore */ }
+          syncModelUI();
+        });
+      }
+      if (els.reasoningEffort) {
+        els.reasoningEffort.addEventListener('click', function (e) {
+          var btn = e.target.closest('button[data-effort]');
+          if (!btn) { return; }
+          state.reasoningEffort = btn.getAttribute('data-effort');
+          try { localStorage.setItem('ai-reasoning-effort', state.reasoningEffort); } catch (err) { /* ignore */ }
+          syncModelUI();
+        });
+      }
+    }
+
+    // ---- 会话列表点击 / 三个点菜单 ----
+    if (els.sessionList) {
+      els.sessionList.addEventListener('click', function (e) {
+        var menuBtn = e.target.closest('[data-session-menu]');
+        if (menuBtn) {
+          e.stopPropagation();
+          openSessionMenu(Number(menuBtn.getAttribute('data-session-menu')), menuBtn);
+          return;
+        }
+        var item = e.target.closest('.session-item');
+        if (item) {
+          closeSessionMenu();
+          closeModelMenu();
+          openSession(Number(item.getAttribute('data-id')));
+          app.classList.remove('drawer-open');
+        }
+      });
+    }
+    if (els.sessionMenu) {
+      els.sessionMenu.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var btn = e.target.closest('[data-menu-act]');
+        if (!btn) { return; }
+        var act = btn.getAttribute('data-menu-act');
+        if (act === 'export') {
+          var sub = els.sessionMenu.querySelector('.ctx-submenu');
+          var arrow = btn.querySelector('.ctx-arrow');
+          if (sub) { sub.hidden = !sub.hidden; }
+          var expanded = sub && !sub.hidden;
+          btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+          if (arrow) { arrow.classList.toggle('open', !!expanded); }
+          return;
+        }
+        var sid = state.menuSessionId;
+        closeSessionMenu();
+        handleSessionMenuAction(sid, act);
+      });
+    }
+    document.addEventListener('click', function () {
+      closeModelMenu();
+      closeSessionMenu();
     });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closeModelMenu();
+        closeSessionMenu();
+      }
+    });
+    window.addEventListener('resize', function () {
+      closeModelMenu();
+      closeSessionMenu();
+    });
+
     var newBtn = document.getElementById('new-session');
     if (newBtn) { newBtn.addEventListener('click', newSession); }
     var collapseBtn = document.getElementById('collapse-sidebar');
@@ -899,6 +1342,7 @@
   // 启动
   // ---------------------------------------------------------------
   document.addEventListener('DOMContentLoaded', function () {
+    AI.enhanceSelects();
     initLogin();
     initChat();
   });

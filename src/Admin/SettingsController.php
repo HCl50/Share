@@ -22,7 +22,9 @@ class SettingsController
     {
         OwnerAuth::requireLogin();
         $settings = ModelRepo::settings(true);
+        ModelRepo::ensureSettingsColumns();
         list($aux, $auxFallback) = ModelRepo::auxModel();
+        list($titleModel, $titleFallback) = ModelRepo::titleModel();
         $apiKeyMasked = Sodium::mask(ModelRepo::apiKey());
         View::render('admin/settings', [
             'csrf' => CSRF::token(),
@@ -30,6 +32,8 @@ class SettingsController
             'models' => ModelRepo::all(true),
             'auxModel' => $aux,
             'auxFallback' => $auxFallback,
+            'titleModel' => $titleModel,
+            'titleFallback' => $titleFallback,
             'apiKeyMasked' => $apiKeyMasked,
             'attempts' => RateLimiter::recent(50),
             'passkeyCount' => (int) DB::scalar('SELECT COUNT(*) FROM webauthn_credentials'),
@@ -105,13 +109,39 @@ class SettingsController
     public function saveModels()
     {
         OwnerAuth::requireLogin();
+        ModelRepo::ensureSettingsColumns();
         $defaultId = (int) ($_POST['default_model_id'] ?? 0);
         $auxId = (int) ($_POST['aux_model_id'] ?? 0);
+        $titleId = (int) ($_POST['title_model_id'] ?? 0);
         if ($defaultId > 0 && ModelRepo::find($defaultId)) {
             ModelRepo::setDefault($defaultId);
         }
         ModelRepo::setAux($auxId > 0 && ModelRepo::find($auxId) ? $auxId : 0);
-        Session::flash('success', '模型选择已保存' . ($auxId > 0 ? '' : '（辅助模型回退为默认对话模型）'));
+        ModelRepo::setTitleModel($titleId > 0 && ModelRepo::find($titleId) ? $titleId : 0);
+        $msg = '模型选择已保存';
+        if ($auxId <= 0) {
+            $msg .= '（辅助模型回退为默认对话模型）';
+        }
+        if ($titleId <= 0) {
+            $msg .= '（标题模型回退为辅助模型）';
+        }
+        Session::flash('success', $msg);
+        Response::redirect('/admin/settings');
+    }
+
+    public function saveSiteName()
+    {
+        OwnerAuth::requireLogin();
+        $name = trim((string) ($_POST['site_name'] ?? ''));
+        if ($name === '') {
+            Session::flash('error', '站点名称不能为空');
+            Response::redirect('/admin/settings');
+            return;
+        }
+        ModelRepo::ensureSettingsColumns();
+        DB::exec('UPDATE settings SET site_name = ?, updated_at = ? WHERE id = 1', [mb_substr($name, 0, 100), DB::now()]);
+        ModelRepo::settings(true);
+        Session::flash('success', '站点名称已保存');
         Response::redirect('/admin/settings');
     }
 

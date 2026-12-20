@@ -15,10 +15,48 @@ class ModelRepo
 
     public static function settings($reload = false)
     {
+        self::ensureSettingsColumns();
         if (self::$settings === null || $reload) {
             self::$settings = DB::one('SELECT * FROM settings WHERE id = 1');
         }
         return self::$settings;
+    }
+
+    /** 兼容旧库：自动补上 site_name / title_model_id 两列（只执行一次） */
+    public static function ensureSettingsColumns()
+    {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+        try {
+            $rows = DB::all('SHOW COLUMNS FROM settings');
+            $columns = [];
+            foreach ($rows as $row) {
+                if (isset($row['Field'])) {
+                    $columns[$row['Field']] = true;
+                }
+            }
+            if (!isset($columns['site_name'])) {
+                DB::exec("ALTER TABLE settings ADD COLUMN site_name VARCHAR(100) NOT NULL DEFAULT '' AFTER system_prompt_updated_at");
+            }
+            if (!isset($columns['title_model_id'])) {
+                DB::exec('ALTER TABLE settings ADD COLUMN title_model_id BIGINT UNSIGNED DEFAULT NULL AFTER aux_model_id');
+            }
+        } catch (\Throwable $e) {
+            app_log('db', '检查 settings 列失败：' . $e->getMessage());
+        }
+    }
+
+    public static function siteName()
+    {
+        $s = self::settings();
+        $name = ($s && isset($s['site_name'])) ? trim((string) $s['site_name']) : '';
+        if ($name === '') {
+            $name = trim((string) \App\Core\Config::rpName());
+        }
+        return $name !== '' ? $name : '私人助手';
     }
 
     public static function all($onlyEnabled = false)
@@ -64,6 +102,22 @@ class ModelRepo
             }
         }
         return [self::defaultModel(), $fallback];
+    }
+
+    /**
+     * 会话标题生成模型：未配置时回退辅助模型，再回退默认对话模型。
+     */
+    public static function titleModel()
+    {
+        $s = self::settings();
+        if ($s && !empty($s['title_model_id'])) {
+            $m = self::find($s['title_model_id']);
+            if ($m && (int) $m['enabled'] === 1) {
+                return [$m, false];
+            }
+        }
+        list($aux, $unused) = self::auxModel();
+        return [$aux, true];
     }
 
     public static function resolveForRequest($requestedId)
@@ -137,6 +191,7 @@ class ModelRepo
         // 清理引用，避免设置指向已删除模型
         DB::exec('UPDATE settings SET default_model_id = NULL WHERE default_model_id = ?', [(int) $id]);
         DB::exec('UPDATE settings SET aux_model_id = NULL WHERE aux_model_id = ?', [(int) $id]);
+        DB::exec('UPDATE settings SET title_model_id = NULL WHERE title_model_id = ?', [(int) $id]);
     }
 
     public static function setDefault($id)
@@ -148,6 +203,13 @@ class ModelRepo
     public static function setAux($id)
     {
         DB::exec('UPDATE settings SET aux_model_id = ?, updated_at = ? WHERE id = 1', [$id ? (int) $id : null, DB::now()]);
+        self::$settings = null;
+    }
+
+    public static function setTitleModel($id)
+    {
+        self::ensureSettingsColumns();
+        DB::exec('UPDATE settings SET title_model_id = ?, updated_at = ? WHERE id = 1', [$id ? (int) $id : null, DB::now()]);
         self::$settings = null;
     }
 

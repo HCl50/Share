@@ -7,7 +7,7 @@
  * 否则深色模式下浏览器会先按浅色画一帧，再被脚本改成深色（白闪）。
  */
 $theme = isset($theme) && is_array($theme) ? $theme : ['preset' => 'ink', 'mode' => 'system', 'accent' => '#16181d'];
-$title = isset($title) ? $title : '私人助手';
+$title = isset($title) ? $title : site_name();
 $adminScripts = !empty($adminScripts);
 ?>
 <!doctype html>

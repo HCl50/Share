@@ -74,9 +74,10 @@ class StreamController
             $sessionId = (int) $session['id'];
         }
         $this->sessionId = $sessionId;
+        $isFirstMessage = ChatService::messageCount($sessionId) === 0;
 
         $userMessageId = ChatService::insertUserMessage($sessionId, $content, $parentId);
-        ChatService::touchSession($sessionId, $content);
+        ChatService::touchSession($sessionId);
 
         try {
             $context = ChatService::buildContext($sessionId, $userMessageId, $content, $model);
@@ -103,7 +104,15 @@ class StreamController
             'ratio' => round($context['ratio'], 4),
         ], 'meta');
 
-        $this->runGeneration($sessionId, $userMessageId, $context['messages'], $model, false);
+        $this->runGeneration(
+            $sessionId,
+            $userMessageId,
+            $context['messages'],
+            $model,
+            false,
+            $this->reasoningOptions($input),
+            $isFirstMessage ? $content : null
+        );
     }
 
     /** 重试：同模型或换模型重跑，产生新的分支 */
@@ -159,12 +168,30 @@ class StreamController
             'compacted' => $this->compacted,
         ], 'meta');
 
-        $this->runGeneration($sessionId, (int) $userMsg['id'], $context['messages'], $model, true);
+        $this->runGeneration(
+            $sessionId,
+            (int) $userMsg['id'],
+            $context['messages'],
+            $model,
+            true,
+            $this->reasoningOptions($input),
+            null
+        );
     }
 
-    // ---------------------------------------------------------------
+    /** @return array{deep:bool,effort:string} */
+    private function reasoningOptions(array $input)
+    {
+        $deep = !empty($input['deep_thinking'])
+            && !in_array($input['deep_thinking'], ['0', 0, false, 'false'], true);
+        $effort = isset($input['reasoning_effort']) ? strtolower(trim((string) $input['reasoning_effort'])) : 'medium';
+        if (!in_array($effort, ['low', 'medium', 'high'], true)) {
+            $effort = 'medium';
+        }
+        return ['deep' => $deep, 'effort' => $effort];
+    }
 
-    private function runGeneration($sessionId, $parentUserId, array $messages, array $model, $isRegenerate)
+    private function runGeneration($sessionId, $parentUserId, array $messages, array $model, $isRegenerate, array $reasoning = [], $titleSource = null)
     {
         set_time_limit(600);
         $this->clearStaleStopFlag();
@@ -177,6 +204,10 @@ class StreamController
             'temperature' => 0.8,
             'max_tokens' => max(512, min(8192, (int) (TokenEstimator::window($model) * 0.25))),
         ];
+        if (!empty($reasoning['deep'])) {
+            // OpenAI 兼容规范：思考强度 low / medium / high；未开启深度思考时不传，保持普通回复
+            $payload['reasoning_effort'] = $reasoning['effort'];
+        }
 
         $status = 'success';
         $errorCode = '';
@@ -281,12 +312,25 @@ class StreamController
             'error_code' => $errorCode,
         ]);
 
+        $finalTitle = '';
+        if ($titleSource !== null && $status !== 'error') {
+            // 首条用户消息生成会话标题（独立小模型）；失败自动回退首条消息文本
+            try {
+                ChatService::generateTitle($sessionId, $titleSource);
+                $sessionAfter = ChatService::session($sessionId);
+                $finalTitle = $sessionAfter ? (string) $sessionAfter['title'] : '';
+            } catch (\Throwable $e) {
+                app_log('title', '标题写入失败：' . $e->getMessage());
+            }
+        }
+
         $this->emit([
             'done' => true,
             'message_id' => $assistantId,
             'interrupted' => $interrupted,
             'status' => $status,
             'usage' => $usage,
+            'session_title' => $finalTitle,
         ], 'done');
         $this->emitRaw('[DONE]');
 

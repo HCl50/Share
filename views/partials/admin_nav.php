@@ -13,7 +13,7 @@ $items = [
 ];
 ?>
 <nav class="admin-nav">
-  <span class="brand">私人助手</span>
+  <span class="brand"><?= e(site_name()) ?></span>
   <a href="<?= e(url('/chat')) ?>">← 聊天</a>
   <?php foreach ($items as $key => $item): ?>
     <a href="<?= e(url($item[0])) ?>" class="<?= $active === $key ? 'active' : '' ?>"><?= e($item[1]) ?></a>
