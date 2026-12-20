@@ -60,7 +60,7 @@ if ($missing) {
 $envFile = dirname(__DIR__) . '/.env';
 if (!is_file($envFile)) {
     fwrite(STDERR, "未找到 .env 配置文件。\n");
-    fwrite(STDERR, "推荐：配置好 Web 服务器后，在浏览器访问 /install（或 /install.php）使用安装向导。\n");
+    fwrite(STDERR, "推荐：配置好 Web 服务器后，在浏览器访问 /install.php 使用安装向导。\n");
     fwrite(STDERR, "或：复制 .env.example 为 .env，填写 APP_URL / DB_* / APP_ENCRYPTION_KEY 后再运行本脚本。\n");
     exit(1);
 }
@@ -133,5 +133,5 @@ try {
     exit(1);
 }
 
-fwrite(STDOUT, "\n完成。请用浏览器打开 " . Config::appUrl() . "/login 登录，\n");
+fwrite(STDOUT, "\n完成。请用浏览器打开 " . Config::appUrl() . '/index.php?r=' . rawurlencode('/login') . " 登录，\n");
 fwrite(STDOUT, "然后到「设置 → API」填写 Base URL 与 API Key，并在「模型」页添加模型或从 /v1/models 导入。\n");

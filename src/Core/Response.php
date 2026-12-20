@@ -28,11 +28,17 @@ class Response
     public static function redirect($path, $status = 302)
     {
         $path = (string) $path;
-        // 子目录部署时自动补前缀；已经是带前缀的路径不重复添加
+        // 站内路径统一转成 index.php?r=... 形式；已经生成过的站内地址或外部地址原样保留
         if ($path !== '' && $path[0] === '/' && strpos($path, '//') !== 0) {
             $base = Url::base();
-            if ($base !== '' && $path !== $base && strpos($path, $base . '/') !== 0 && strpos($path, $base . '?') !== 0) {
-                $path = $base . $path;
+            $entryPrefix = $base . '/index.php';
+            if (strpos($path, $entryPrefix) !== 0) {
+                if ($base !== '' && strpos($path, $base . '/') === 0) {
+                    $path = substr($path, strlen($base));
+                } elseif ($base !== '' && $path === $base) {
+                    $path = '/';
+                }
+                $path = Url::to($path);
             }
         }
         if (!headers_sent()) {

@@ -3,12 +3,12 @@
 /** @var array $filters */
 $labels = ['profile' => '档案', 'preference' => '偏好', 'fact' => '事实', 'project' => '项目', 'correction' => '纠正'];
 $queryBase = function ($page) use ($filters) {
-    return url('/admin/memories') . '?' . http_build_query([
+    return url('/admin/memories?' . http_build_query([
         'category' => $filters['category'],
         'archived' => $filters['archived'],
         'q' => $filters['q'],
         'page' => $page,
-    ]);
+    ]));
 };
 $totalPages = max(1, (int) ceil($total / max(1, $perPage)));
 ?>
@@ -23,7 +23,8 @@ $totalPages = max(1, (int) ceil($total / max(1, $perPage)));
       <h2>筛选</h2>
       <button class="btn btn-primary" id="memory-add" type="button">+ 手动新增</button>
     </div>
-    <form method="get" action="<?= e(url('/admin/memories')) ?>" class="row" style="align-items:flex-end">
+    <form method="get" action="<?= e(entry_url()) ?>" class="row" style="align-items:flex-end">
+      <input type="hidden" name="r" value="/admin/memories">
       <div class="field" style="max-width:160px">
         <label>分类</label>
         <select class="input select" name="category">

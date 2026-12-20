@@ -56,7 +56,7 @@ $adminScripts = !empty($adminScripts);
   el.style.setProperty('--accent-soft', accentSoft(accent));
 })();
 </script>
-<script>window.AI_BASE = <?= json_encode(rtrim(url('/'), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
+<script>window.AI_BASE = <?= json_encode(\App\Core\Url::base(), JSON_UNESCAPED_SLASHES) ?>;</script>
 <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('hljs.css')) ?>">
 <script defer src="<?= e(asset('marked.min.js')) ?>"></script>

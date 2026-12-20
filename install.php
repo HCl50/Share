@@ -38,7 +38,7 @@ function install_base_path()
     return $dir;
 }
 
-/** 带子目录前缀的站内链接 */
+/** 带子目录前缀的直链（静态资源等，不经过 index.php） */
 function install_url($path = '/')
 {
     $base = install_base_path();
@@ -47,6 +47,22 @@ function install_url($path = '/')
         return $base === '' ? '/' : $base . '/';
     }
     return $base . $path;
+}
+
+/** 安装完成后的应用路由链接（统一走 index.php?r=...，不依赖 rewrite） */
+function install_route_url($path = '/')
+{
+    $base = install_base_path();
+    $path = (string) $path;
+    $qpos = strpos($path, '?');
+    $route = $qpos === false ? $path : substr($path, 0, $qpos);
+    $query = $qpos === false ? '' : substr($path, $qpos + 1);
+    $route = '/' . ltrim($route, '/');
+    $url = $base . '/index.php?r=' . rawurlencode($route);
+    if ($query !== '') {
+        $url .= '&' . $query;
+    }
+    return $url;
 }
 
 $installBasePath = install_base_path();
@@ -527,7 +543,7 @@ function install_render_locked()
         <p class="hint">如确需重新安装，请先备份数据库与 <code>.env</code>，然后删除 <code>.env</code> 与 <code>storage/install.lock</code> 后再访问本页。</p>
       <?php endif; ?>
       <div class="card-actions">
-        <a class="btn btn-primary" href="<?= install_h(install_url('/login')) ?>">前往登录</a>
+        <a class="btn btn-primary" href="<?= install_h(install_route_url('/login')) ?>">前往登录</a>
       </div>
     </div>
     <?php
@@ -792,8 +808,8 @@ function install_render_done(array $result)
         出于安全考虑，建议安装完成后删除 <code>install.php</code>（或上传覆盖时不要包含它）。
       </p>
       <div class="card-actions">
-        <a class="btn btn-primary" href="<?= install_h(install_url('/login')) ?>">前往登录</a>
-        <a class="btn" href="<?= install_h(install_url('/admin/settings')) ?>">设置（登录后）</a>
+        <a class="btn btn-primary" href="<?= install_h(install_route_url('/login')) ?>">前往登录</a>
+        <a class="btn" href="<?= install_h(install_route_url('/admin/settings')) ?>">设置（登录后）</a>
       </div>
     </div>
     <?php

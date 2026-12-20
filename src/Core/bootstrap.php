@@ -79,6 +79,12 @@ function asset($path)
     return \App\Core\Url::asset($path);
 }
 
+/** 入口脚本 URL（用于 GET 表单 action，配合隐藏字段 r 使用） */
+function entry_url()
+{
+    return \App\Core\Url::entry();
+}
+
 function csrf_field()
 {
     return \App\Core\CSRF::field();

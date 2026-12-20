@@ -8,11 +8,17 @@
   var AI = (window.AI = window.AI || {});
 
   // 子目录部署支持：AI_BASE 由 PHP 按 APP_URL 输出（根目录部署时为 ""）
+  // 统一走 index.php?r=/route，避免依赖服务器的伪静态/rewrite 配置
   AI.base = String(window.AI_BASE || '').replace(/\/+$/, '');
   AI.url = function (path) {
     path = String(path == null ? '/' : path);
-    if (path.charAt(0) !== '/') { path = '/' + path; }
-    return AI.base + path;
+    var qpos = path.indexOf('?');
+    var route = qpos >= 0 ? path.slice(0, qpos) : path;
+    var query = qpos >= 0 ? path.slice(qpos + 1) : '';
+    if (route.charAt(0) !== '/') { route = '/' + route; }
+    var out = AI.base + '/index.php?r=' + encodeURIComponent(route);
+    if (query) { out += '&' + query; }
+    return out;
   };
 
   // ---------------------------------------------------------------

@@ -35,6 +35,15 @@ if (($path === '/install' || $path === '/install.php') && is_file(__DIR__ . '/in
     exit;
 }
 
+// 尚未安装（没有 .env）时，访问任何页面都引导到安装向导
+if (!is_file(__DIR__ . '/.env') && is_file(__DIR__ . '/install.php')) {
+    $installEntry = Url::base() . '/install.php';
+    if (!headers_sent()) {
+        header('Location: ' . $installEntry, true, 302);
+    }
+    exit;
+}
+
 Session::start();
 
 // 通用安全响应头

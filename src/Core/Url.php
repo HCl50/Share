@@ -43,24 +43,49 @@ class Url
         return self::$base = rtrim($dir, '/');
     }
 
+    /** 入口脚本地址（例如 /share/index.php 或 /index.php） */
+    public static function entry()
+    {
+        return self::base() . '/index.php';
+    }
+
+    /**
+     * 生成站内路由地址。
+     *
+     * 不使用伪静态/rewrite：统一走 index.php?r=/route，任何 Nginx/Apache
+     * 只配置普通 PHP 解析即可工作；同时兼容旧的 /share/chat 这种伪静态地址。
+     */
     public static function to($path = '/')
     {
-        $base = self::base();
-        $path = '/' . ltrim((string) $path, '/');
-        if ($path === '/') {
-            return $base === '' ? '/' : $base . '/';
+        $path = (string) $path;
+        $qpos = strpos($path, '?');
+        $route = $qpos === false ? $path : substr($path, 0, $qpos);
+        $query = $qpos === false ? '' : substr($path, $qpos + 1);
+        if ($route === '') {
+            $route = '/';
         }
-        return $base . $path;
+        $route = '/' . ltrim($route, '/');
+        $url = self::entry() . '?r=' . rawurlencode($route);
+        if ($query !== '') {
+            $url .= '&' . $query;
+        }
+        return $url;
     }
 
+    /** 静态资源直接返回，不经过 index.php */
     public static function asset($path)
     {
-        return self::to('/assets/' . ltrim((string) $path, '/'));
+        return self::base() . '/assets/' . ltrim((string) $path, '/');
     }
 
-    /** 当前请求路径（已剥离子目录前缀），供路由与 API 判断使用 */
+    /** 当前请求的路由路径（优先取 ?r=，其次兼容伪静态路径） */
     public static function currentPath()
     {
+        if (isset($_GET['r']) && is_string($_GET['r']) && $_GET['r'] !== '') {
+            $route = '/' . ltrim($_GET['r'], '/');
+            return $route === '/index.php' ? '/' : $route;
+        }
+
         $raw = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '/';
         $path = parse_url($raw, PHP_URL_PATH);
         $path = '/' . trim((string) $path, '/');
@@ -68,6 +93,9 @@ class Url
         if ($base !== '' && ($path === $base || strpos($path, $base . '/') === 0)) {
             $path = substr($path, strlen($base));
             $path = '/' . trim((string) $path, '/');
+        }
+        if ($path === '/index.php') {
+            return '/';
         }
         return $path;
     }

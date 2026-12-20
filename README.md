@@ -80,10 +80,10 @@ composer install --no-dev --no-security-blocking --optimize-autoloader
 把**全部文件**（包含 `index.php`、`install.php`、`assets/`、`src/`、`views/`、`migrations/`、`vendor/` 等）上传到站点的一个子目录（如 `/var/www/html/share/`），然后访问：
 
 ```
-https://example.com/share/install
+https://example.com/share/install.php
 ```
 
-（若 Nginx 未配置子目录 `try_files`，也可以直接访问 `https://example.com/share/install.php`。Nginx 配置见 2.3。）
+装好的站内链接统一使用 `index.php?r=/xxx` 形式（例如 `https://example.com/share/index.php?r=/login`），**不需要配置 Nginx 伪静态/rewrite**，普通 PHP 解析即可运行。访问 `https://example.com/share/` 或 `https://example.com/share/index.php` 会自动跳到登录页。
 
 向导分四步完成配置：
 
@@ -100,7 +100,7 @@ https://example.com/share/install
 - `APP_URL` 必须包含子目录路径（如 `https://example.com/share`），`RP_ID` 是不带路径的裸域名（`example.com`），`TRUSTED_ORIGINS` 只写 `https://example.com`；
 - 因为运行目录就是项目根目录，**Nginx 必须禁止访问内部文件**（`.env`、`src/`、`views/`、`migrations/`、`bin/`、`storage/`、`vendor/` 等），详见 2.3；Apache 用户已自带 `.htaccess`；
 - 安装完成后建议删除 `install.php`（安装锁已能阻止再次进入）；
-- 安装完成后访问 `https://example.com/share/login` 用刚设置的密码登录，再按下方步骤配置 API、模型与通行密钥。
+- 安装完成后访问 `https://example.com/share/`（或 `/share/index.php`）会自动进入登录页，用刚设置的密码登录，再按下方步骤配置 API、模型与通行密钥。
 
 ### 2.2 命令行部署（可选）
 
@@ -134,7 +134,7 @@ chmod 640 .env
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-打开 `https://你的域名/你部署的子目录/login`，用刚设置的密码登录，然后：
+打开 `https://你的域名/你部署的子目录/`（或 `/index.php`）会自动进入登录页，用刚设置的密码登录，然后：
 
 1. 「设置 → API」填 Base URL 与 API Key（加密入库）
 2. 「模型」页添加模型，或点「从 /v1/models 导入」
@@ -158,6 +158,8 @@ server {
     index index.php;
 
     location ^~ /share/ {
+        index index.php;
+
         # 拒绝内部文件与目录直访（运行目录是项目根，必须挡住）
         location ~ ^/share/(\.env|\.git|src/|views/|migrations/|bin/|storage/|vendor/) { deny all; }
         location ~ ^/share/\.(?!well-known) { deny all; }
@@ -167,34 +169,28 @@ server {
             try_files $uri =404;
         }
 
-        # SSE：关闭缓冲，长超时
-        location ~ ^/share/chat/(complete|stop|regenerate)$ {
+        # 普通 PHP 解析即可；SSE 也走 index.php?r=/chat/...，这里统一关闭缓冲并放宽超时
+        location ~ \.php$ {
+            try_files $uri =404;
             fastcgi_buffering off;
             fastcgi_read_timeout 600s;
             include fastcgi_params;
-            fastcgi_param SCRIPT_FILENAME $document_root/share/index.php;
-            fastcgi_param SCRIPT_NAME /share/index.php;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
             fastcgi_pass unix:/run/php/php8.2-fpm.sock;
         }
 
-        location ~ \.php$ {
-            try_files $uri =404;
-            include fastcgi_params;
-            fastcgi_param SCRIPT_FILENAME $document_root/share$fastcgi_script_name;
-            fastcgi_pass unix:/run/php/php8.2-fpm.sock;
-        }
-
-        try_files $uri $uri/ /share/index.php?$query_string;
+        try_files $uri $uri/ =404;
     }
 }
 ```
 
 要点：
 
-- `/share` 换成你的子目录名；`try_files ... /share/index.php?$query_string;` 负责把 `/share/chat`、`/share/login`、`/share/install` 等路由交给入口；
+- `/share` 换成你的子目录名；应用内链接都是 `/share/index.php?r=/...`，不需要 `try_files` 伪静态转发；
+- 访问 `https://example.com/share/` 或 `/share/index.php` 会自动跳转登录页；`install.php` 直接访问 `/share/install.php` 即可；
 - 禁止内部目录的正则必须保留，否则 `.env` 等文件可能被直接下载；
-- 若前面还有 CDN / 反代，SSE 路径也要关闭缓冲（`proxy_buffering off;`），否则流式会被攒包；
-- 使用 Apache 时项目根目录已带 `.htaccess`（需开启 `AllowOverride`），同样禁止访问内部目录并路由到 `index.php`。
+- 若前面还有 CDN / 反代，PHP 路径也要关闭缓冲（`proxy_buffering off;`），否则流式会被攒包；
+- 使用 Apache 时项目根目录已带 `.htaccess`（需开启 `AllowOverride`），同样禁止访问内部目录；不依赖 rewrite 也能运行。
 
 ### 2.4 本地开发
 
@@ -207,7 +203,7 @@ cp .env.example .env
 php -S localhost:8000 -t .
 ```
 
-本机 `localhost` 允许 http 下使用通行密钥；公网 http 只能密码登录。若要在本地模拟子目录（如 `http://localhost:8000/share/`），把项目放到 `share/` 子目录并用 `php -S localhost:8000 -t .` 启动，`APP_URL` 写 `http://localhost:8000/share` 即可。
+本机 `localhost` 允许 http 下使用通行密钥；公网 http 只能密码登录。若要在本地模拟子目录（如 `http://localhost:8000/share/`），把项目放到 `share/` 子目录并用 `php -S localhost:8000 -t .` 启动，`APP_URL` 写 `http://localhost:8000/share` 即可；无需任何 rewrite 规则。
 
 ### 2.5 在线更新（设置 → 检查更新）
 
@@ -321,7 +317,7 @@ system_prompt → [记忆] 长期记忆块 → [前情提要] 滚动摘要 → �
 
 ```
 index.php                   唯一入口与路由表（项目根目录即运行目录）
-install.php                 网页安装向导（/install，安装完成后自动锁定）
+install.php                 网页安装向导（/install.php，安装完成后自动锁定）
 assets/                     app.css / app.js / admin.js / marked / highlight / hljs.css
 .htaccess                   Apache 子目录部署（禁内部目录 + 路由到 index.php）
 src/
@@ -370,7 +366,7 @@ storage/                    logs/ sessions/（Nginx 禁访）
 **Q：点「检查更新」提示无法更新？**
 多数是服务器禁用了 `proc_open`，或 PHP-FPM 用户对项目目录 / `.git` 没有写权限。按上面的「在线更新」说明处理，或直接登录服务器执行 `bash bin/update.sh`。
 
-**Q：访问 `/install` 提示已锁定？**
+**Q：访问 `/install.php` 提示已锁定？**
 检测到 `storage/install.lock` 或已有 `.env` 时会自动锁定。若确需重装，请先备份数据库与 `.env`，然后删除 `.env` 与 `storage/install.lock` 再访问。
 
 **Q：安装时提示 `SQLSTATE[HY000] [1045] Access denied for user 'root'@'localhost' (using password: NO)`？**
@@ -383,7 +379,7 @@ GRANT ALL PRIVILEGES ON ai_chat.* TO 'ai_chat'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-然后在 `/install` 第 2 步填写 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASS`。若勾选「自动创建数据库」，需要账号有 `CREATE` 权限；否则先在面板里建好库。`bin/setup.php` 也会读取 `.env`，未配置 `.env` 时会直接提示先走安装向导。
+然后在 `/install.php` 第 2 步填写 `DB_HOST`、`DB_NAME`、`DB_USER`、`DB_PASS`。若勾选「自动创建数据库」，需要账号有 `CREATE` 权限；否则先在面板里建好库。`bin/setup.php` 也会读取 `.env`，未配置 `.env` 时会直接提示先走安装向导。
 
 ---
 
