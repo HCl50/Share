@@ -3,7 +3,7 @@
  * 密码认证。
  *
  * - 只接受密码，没有账号名（单人站）；
- * - Argon2id 哈希；最少 12 位；
+ * - Argon2id 哈希；不限长度（仅要求非空，不做复杂度/长度强制）；
  * - 校验时先用 hash_equals 比较哈希串（常量时间），再 password_verify，
  *   避免通过响应时间差探测「密码是否存在」。
  */
@@ -14,12 +14,12 @@ use App\Core\DB;
 
 class PasswordAuth
 {
-    public const MIN_LENGTH = 12;
+    public const MIN_LENGTH = 1;
 
     public static function hash($password)
     {
         if (mb_strlen((string) $password) < self::MIN_LENGTH) {
-            throw new AuthException('密码至少需要 ' . self::MIN_LENGTH . ' 位');
+            throw new AuthException('密码不能为空');
         }
         if (!defined('PASSWORD_ARGON2ID')) {
             throw new AuthException('当前 PHP 未启用 Argon2id（需要 libargon2 支持），请升级/重新编译 PHP');

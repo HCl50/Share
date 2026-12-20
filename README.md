@@ -89,7 +89,7 @@ https://example.com/share/install
 
 1. **环境检查**：PHP 版本、扩展、Argon2id、`vendor/`、目录写权限等；
 2. **站点与数据库**：`APP_URL` 会自动带上当前子目录（如 `https://example.com/share`），填写 `RP_ID`、数据库连接；勾选后自动创建数据库，连接测试通过才进入下一步；
-3. **管理员密码**：设置至少 12 位的主人密码（Argon2id 哈希）；
+3. **管理员密码**：设置主人密码（Argon2id 哈希，不限长度）；
 4. **执行安装**：自动建表（无 ngram 时自动降级）、写入管理员与默认 system prompt、生成 `.env`、写入 `storage/install.lock`。
 
 前提与注意事项：

@@ -42,8 +42,8 @@ if (!defined('PASSWORD_ARGON2ID')) {
 }
 
 $pw1 = hidden('新密码：');
-if (mb_strlen($pw1) < PasswordAuth::MIN_LENGTH) {
-    fwrite(STDERR, "密码长度不足 12 位，已取消。\n");
+if ($pw1 === '') {
+    fwrite(STDERR, "密码不能为空，已取消。\n");
     exit(1);
 }
 $pw2 = hidden('再次输入：');

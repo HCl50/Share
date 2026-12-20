@@ -114,10 +114,10 @@ if ($owner !== null && !empty($owner['password_hash'])) {
     exit(0);
 }
 
-fwrite(STDOUT, "\n请设置主人密码（至少 12 位，输入时不回显）：\n");
+fwrite(STDOUT, "\n请设置主人密码（输入时不回显）：\n");
 $pw1 = askHidden('密码：');
-if (mb_strlen($pw1) < PasswordAuth::MIN_LENGTH) {
-    fwrite(STDERR, "密码长度不足 12 位，已取消。\n");
+if ($pw1 === '') {
+    fwrite(STDERR, "密码不能为空，已取消。\n");
     exit(1);
 }
 $pw2 = askHidden('再次输入：');

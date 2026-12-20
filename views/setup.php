@@ -17,14 +17,14 @@
     <form method="post" action="<?= e(url('/setup')) ?>">
       <?= csrf_field() ?>
       <div class="field">
-        <label for="password">密码（至少 12 位）</label>
-        <input class="input" type="password" id="password" name="password" minlength="12" required autofocus autocomplete="new-password">
+        <label for="password">密码</label>
+        <input class="input" type="password" id="password" name="password" required autofocus autocomplete="new-password">
         <div class="strength"><i id="strength-bar"></i></div>
         <p class="hint" id="strength-text">建议混合大小写、数字与符号，但不强制。</p>
       </div>
       <div class="field">
         <label for="password_confirm">再输入一次</label>
-        <input class="input" type="password" id="password_confirm" name="password_confirm" minlength="12" required autocomplete="new-password">
+        <input class="input" type="password" id="password_confirm" name="password_confirm" required autocomplete="new-password">
       </div>
       <button class="btn btn-primary" type="submit">完成初始化</button>
     </form>
@@ -39,7 +39,7 @@
   input.addEventListener('input', function () {
     var v = input.value;
     var score = 0;
-    if (v.length >= 12) { score++; }
+    if (v.length >= 8) { score++; }
     if (/[a-z]/.test(v) && /[A-Z]/.test(v)) { score++; }
     if (/[0-9]/.test(v)) { score++; }
     if (/[^A-Za-z0-9]/.test(v)) { score++; }

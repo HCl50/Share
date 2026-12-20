@@ -681,14 +681,14 @@ function install_render_step3(array $errors)
         <input type="hidden" name="_csrf" value="<?= install_h($_SESSION['install_token']) ?>">
         <input type="hidden" name="step" value="3">
         <div class="field">
-          <label for="password">密码（至少 12 位）</label>
-          <input class="input" id="password" name="password" type="password" minlength="12" required autofocus autocomplete="new-password">
+          <label for="password">密码</label>
+          <input class="input" id="password" name="password" type="password" required autofocus autocomplete="new-password">
           <div class="strength"><i id="strength-bar"></i></div>
           <p class="hint" id="strength-text">建议混合大小写、数字与符号，但不强制。</p>
         </div>
         <div class="field">
           <label for="password_confirm">再次输入</label>
-          <input class="input" id="password_confirm" name="password_confirm" type="password" minlength="12" required autocomplete="new-password">
+          <input class="input" id="password_confirm" name="password_confirm" type="password" required autocomplete="new-password">
         </div>
         <div class="card-actions">
           <button class="btn btn-primary" type="submit">保存密码并继续</button>
@@ -704,7 +704,7 @@ function install_render_step3(array $errors)
       if (!input) { return; }
       input.addEventListener('input', function () {
         var v = input.value, score = 0;
-        if (v.length >= 12) { score++; }
+        if (v.length >= 8) { score++; }
         if (/[a-z]/.test(v) && /[A-Z]/.test(v)) { score++; }
         if (/[0-9]/.test(v)) { score++; }
         if (/[^A-Za-z0-9]/.test(v)) { score++; }
@@ -1053,8 +1053,8 @@ if ($isPost && $postedStep === 3) {
     }
     $password = (string) ($_POST['password'] ?? '');
     $confirm = (string) ($_POST['password_confirm'] ?? '');
-    if (mb_strlen($password) < 12) {
-        $errors[] = '密码至少需要 12 位';
+    if ($password === '') {
+        $errors[] = '密码不能为空';
     }
     if ($password !== $confirm) {
         $errors[] = '两次输入的密码不一致';
