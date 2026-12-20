@@ -51,7 +51,7 @@ class OpenAIClient
      * 非流式对话。
      * @return array{content:string,usage:array,finish_reason:string,raw:array}
      */
-    public function chat(array $payload)
+    public function chat(array $payload, $retry = true)
     {
         $payload['stream'] = false;
         unset($payload['stream_options']);
@@ -61,7 +61,7 @@ class OpenAIClient
             try {
                 return $this->request($this->baseUrl . '/chat/completions', $payload);
             } catch (ApiException $e) {
-                if ($attempt >= 2 || !$e->retryable) {
+                if (!$retry || $attempt >= 2 || !$e->retryable) {
                     throw $e;
                 }
                 usleep((int) (1000000 * pow(2, $attempt - 1)));
@@ -106,8 +106,26 @@ class OpenAIClient
             throw new ApiException($msg, 'upstream_error', $status, false);
         }
         $content = '';
-        if (isset($json['choices'][0]['message']['content'])) {
-            $content = (string) $json['choices'][0]['message']['content'];
+        $message = isset($json['choices'][0]['message']) && is_array($json['choices'][0]['message'])
+            ? $json['choices'][0]['message'] : [];
+        if (isset($message['content'])) {
+            $rawContent = $message['content'];
+            if (is_string($rawContent)) {
+                $content = $rawContent;
+            } elseif (is_array($rawContent)) {
+                // 兼容多段内容返回：[{type:"text", text:"..."}]
+                foreach ($rawContent as $part) {
+                    if (is_string($part)) {
+                        $content .= $part;
+                    } elseif (is_array($part)) {
+                        if (isset($part['text']) && is_string($part['text'])) {
+                            $content .= $part['text'];
+                        } elseif (isset($part['content']) && is_string($part['content'])) {
+                            $content .= $part['content'];
+                        }
+                    }
+                }
+            }
         }
         return [
             'content' => $content,
@@ -176,7 +194,7 @@ class OpenAIClient
     }
 
     /** 用指定模型做一次性文本生成（辅助任务 / 会话标题生成等） */
-    public static function completeWithModel($model, $system, $user, $timeout = 30, $maxTokens = 1200)
+    public static function completeWithModel($model, $system, $user, $timeout = 30, $maxTokens = 1200, $retry = true)
     {
         if (!$model) {
             throw new ApiException('尚未配置可用模型', 'no_model');
@@ -192,7 +210,7 @@ class OpenAIClient
             ],
             'temperature' => 0.2,
             'max_tokens' => (int) $maxTokens,
-        ]);
+        ], $retry);
         $res['model_row'] = $model;
 
         // 辅助性质调用同样计入用量（is_aux=1），否则设置页「估算花费」会偏低

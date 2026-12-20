@@ -312,26 +312,30 @@ class StreamController
             'error_code' => $errorCode,
         ]);
 
-        $finalTitle = '';
-        if ($titleSource !== null && $status !== 'error') {
-            // 首条用户消息生成会话标题（独立小模型）；失败自动回退首条消息文本
-            try {
-                ChatService::generateTitle($sessionId, $titleSource);
-                $sessionAfter = ChatService::session($sessionId);
-                $finalTitle = $sessionAfter ? (string) $sessionAfter['title'] : '';
-            } catch (\Throwable $e) {
-                app_log('title', '标题写入失败：' . $e->getMessage());
-            }
-        }
-
+        // 先发出 done 让前端立刻解锁输入框；标题生成在 done 之后单独推送 title 事件，
+        // 避免标题模型较慢时界面一直卡在「生成中」。
         $this->emit([
             'done' => true,
             'message_id' => $assistantId,
             'interrupted' => $interrupted,
             'status' => $status,
             'usage' => $usage,
-            'session_title' => $finalTitle,
         ], 'done');
+
+        if ($titleSource !== null && $status !== 'error') {
+            // 首条用户消息生成会话标题（独立小模型）；失败自动回退首条消息文本
+            try {
+                ChatService::generateTitle($sessionId, $titleSource);
+                $sessionAfter = ChatService::session($sessionId);
+                $finalTitle = $sessionAfter ? (string) $sessionAfter['title'] : '';
+                if ($finalTitle !== '') {
+                    $this->emit(['session_id' => $sessionId, 'session_title' => $finalTitle], 'title');
+                }
+            } catch (\Throwable $e) {
+                app_log('title', '标题写入失败：' . $e->getMessage());
+            }
+        }
+
         $this->emitRaw('[DONE]');
 
         // 先让客户端拿到收尾，再做耗时的记忆抽取 / 滚动摘要

@@ -229,12 +229,14 @@ class ChatService
             $system = "你是会话标题生成器。根据用户的第一条消息生成一个简短的中文会话标题，"
                 . "不超过 16 个字，概括主题即可；不要引号、不要句号、不要解释，只输出标题本身。";
             $user = "用户第一条消息：\n" . mb_substr($text, 0, 1000);
-            $res = OpenAIClient::completeWithModel($titleModel, $system, $user, 8, 60);
+            // 给标题模型足够的时间与输出额度（部分推理模型需要更多 tokens 才会产出正文）
+            $res = OpenAIClient::completeWithModel($titleModel, $system, $user, 30, 1024, false);
             $raw = trim((string) ($res['content'] ?? ''));
             $raw = preg_replace('/^["\'「『《]+|["\'」』》]+$/u', '', $raw);
             $raw = preg_replace('/[\r\n]+/u', ' ', (string) $raw);
             $title = trim((string) $raw, " \t\n\r\0\x0B。.!！?？:：");
             if ($title === '') {
+                app_log('title', '标题模型返回空内容，使用首条消息兜底');
                 $title = $fallback;
             }
             $title = mb_substr($title, 0, 30);
