@@ -72,10 +72,19 @@ class Url
         return $url;
     }
 
-    /** 静态资源直接返回，不经过 index.php */
+    /** 静态资源直接返回，不经过 index.php；追加文件修改时间禁用旧缓存 */
     public static function asset($path)
     {
-        return self::base() . '/assets/' . ltrim((string) $path, '/');
+        $path = ltrim((string) $path, '/');
+        $url = self::base() . '/assets/' . $path;
+        $file = dirname(__DIR__, 2) . '/assets/' . $path;
+        if (is_file($file)) {
+            $mtime = @filemtime($file);
+            if ($mtime) {
+                $url .= '?v=' . $mtime;
+            }
+        }
+        return $url;
     }
 
     /** 当前请求的路由路径（优先取 ?r=，其次兼容伪静态路径） */

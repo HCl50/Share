@@ -18,6 +18,14 @@ DirectoryIndex index.php
   RewriteRule ^ index.php [QSA,L]
 </IfModule>
 
+<IfModule mod_headers.c>
+  <FilesMatch "\.(css|js|mjs)$">
+    Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+</IfModule>
+
 <IfModule mod_authz_core.c>
   <FilesMatch "^\.">
     Require all denied

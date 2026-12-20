@@ -129,7 +129,7 @@ $defaultName = $defaultModel ? (string) $defaultModel['display_name'] : '未配�
       <div class="composer-inner">
         <div id="notice" style="display:none"></div>
         <div class="composer">
-          <textarea id="input" rows="1" placeholder="给助手发消息…" aria-label="消息输入框"></textarea>
+          <textarea id="input" rows="1" placeholder="聊点什么" aria-label="消息输入框"></textarea>
           <button class="composer-btn composer-btn-primary" id="send" type="button" title="发送" aria-label="发送">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>
           </button>
@@ -137,12 +137,12 @@ $defaultName = $defaultModel ? (string) $defaultModel['display_name'] : '未配�
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></svg>
           </button>
         </div>
-        <div class="composer-hint">Enter 发送 · Shift+Enter 换行 · 纯文本对话</div>
       </div>
     </div>
   </main>
 </div>
 <div class="ctx-menu" id="session-menu" hidden></div>
+<div class="ctx-menu" id="message-menu" hidden></div>
 <script>
 /* 手机端显示抽屉按钮（CSS 已把 <768px 的侧栏变抽屉） */
 (function () {

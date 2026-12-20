@@ -165,9 +165,10 @@ server {
         location ~ ^/share/(\.env|\.git|src/|views/|migrations/|bin/|storage/|vendor/) { deny all; }
         location ~ ^/share/\.(?!well-known) { deny all; }
 
-        # 静态资源
+        # 静态资源（禁止 CSS/JS 缓存）
         location ~* ^/share/assets/ {
             try_files $uri =404;
+            add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0";
         }
 
         # 普通 PHP 解析即可；SSE 也走 index.php?r=/chat/...，这里统一关闭缓冲并放宽超时
