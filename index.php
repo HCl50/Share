@@ -1,21 +1,13 @@
 <?php
 /**
- * 唯一入口。
+ * 唯一入口（项目根目录，支持子文件夹部署）。
  *
  * 请求顺序：
- *   bootstrap → session → 数据库可用性检查 → 初始化守卫 → CSRF →
- *   登录守卫（/chat、/admin）→ 路由
+ *   bootstrap → 解出子目录后的相对路径 → 安装向导守卫 → session →
+ *   数据库可用性检查 → 初始化守卫 → CSRF → 登录守卫 → 路由
  */
 
-// 安装向导需要在 bootstrap/数据库检查之前接管，否则未配置 .env 时无法进入 /install
-$earlyPath = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
-$earlyPath = '/' . trim((string) $earlyPath, '/');
-if (($earlyPath === '/install' || $earlyPath === '/install.php') && is_file(__DIR__ . '/install.php')) {
-    require __DIR__ . '/install.php';
-    exit;
-}
-
-require dirname(__DIR__) . '/src/Core/bootstrap.php';
+require __DIR__ . '/src/Core/bootstrap.php';
 
 use App\Admin\AuthController;
 use App\Admin\ChatController;
@@ -32,6 +24,16 @@ use App\Core\DB;
 use App\Core\Response;
 use App\Core\Router;
 use App\Core\Session;
+use App\Core\Url;
+
+// Request path 去掉子目录前缀后的路由路径，例如 /share/chat → /chat
+$path = Url::currentPath();
+
+// 安装向导需要在数据库检查之前接管，否则未配置 .env 时无法进入 /install
+if (($path === '/install' || $path === '/install.php') && is_file(__DIR__ . '/install.php')) {
+    require __DIR__ . '/install.php';
+    exit;
+}
 
 Session::start();
 
@@ -51,8 +53,6 @@ try {
     exit;
 }
 
-$path = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
-$path = '/' . trim((string) $path, '/');
 $publicPaths = ['/login', '/setup', '/auth/passkey/begin', '/auth/passkey/finish'];
 
 // 未初始化：除登录/初始化/通行密钥外的任何页面都进初始化页

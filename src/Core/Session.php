@@ -22,9 +22,10 @@ class Session
             return;
         }
         $lifetime = (int) Config::get('SESSION_LIFETIME', 604800);
+        $base = Url::base();
         $params = [
             'lifetime' => $lifetime,
-            'path' => '/',
+            'path' => $base === '' ? '/' : $base . '/',
             'domain' => '',
             'secure' => Config::isHttps(),
             'httponly' => true,

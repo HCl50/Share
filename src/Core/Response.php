@@ -27,6 +27,14 @@ class Response
 
     public static function redirect($path, $status = 302)
     {
+        $path = (string) $path;
+        // 子目录部署时自动补前缀；已经是带前缀的路径不重复添加
+        if ($path !== '' && $path[0] === '/' && strpos($path, '//') !== 0) {
+            $base = Url::base();
+            if ($base !== '' && $path !== $base && strpos($path, $base . '/') !== 0 && strpos($path, $base . '?') !== 0) {
+                $path = $base . $path;
+            }
+        }
         if (!headers_sent()) {
             header('Location: ' . $path, true, $status);
         }
@@ -52,18 +60,18 @@ class Response
         self::html('<!doctype html><meta charset="utf-8"><title>出错了</title>'
             . '<div style="font:15px/1.6 -apple-system,\'PingFang SC\',sans-serif;max-width:560px;margin:15vh auto;padding:0 24px;color:#333">'
             . '<h1 style="font-size:18px;font-weight:600">出错了</h1><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p>'
-            . '<p><a href="/login" style="color:#555">返回登录</a></p></div>', $status);
+            . '<p><a href="' . htmlspecialchars(Url::to('/login'), ENT_QUOTES, 'UTF-8') . '" style="color:#555">返回登录</a></p></div>', $status);
     }
 
     public static function wantsJson()
     {
         $accept = isset($_SERVER['HTTP_ACCEPT']) ? $_SERVER['HTTP_ACCEPT'] : '';
-        $uri = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';
+        $path = Url::currentPath();
         return strpos($accept, 'application/json') !== false
-            || strpos($uri, '/admin/stats/data') !== false
-            || strpos($uri, '/auth/') === 0
-            || strpos($uri, '/sessions') === 0
-            || strpos($uri, '/chat/') === 0
-            || strpos($uri, '/messages/') === 0;
+            || strpos($path, '/admin/stats/data') !== false
+            || strpos($path, '/auth/') === 0
+            || strpos($path, '/sessions') === 0
+            || strpos($path, '/chat/') === 0
+            || strpos($path, '/messages/') === 0;
     }
 }

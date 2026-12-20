@@ -7,6 +7,14 @@
 
   var AI = (window.AI = window.AI || {});
 
+  // 子目录部署支持：AI_BASE 由 PHP 按 APP_URL 输出（根目录部署时为 ""）
+  AI.base = String(window.AI_BASE || '').replace(/\/+$/, '');
+  AI.url = function (path) {
+    path = String(path == null ? '/' : path);
+    if (path.charAt(0) !== '/') { path = '/' + path; }
+    return AI.base + path;
+  };
+
   // ---------------------------------------------------------------
   // 基础工具
   // ---------------------------------------------------------------
@@ -22,6 +30,7 @@
   };
 
   AI.api = async function (url, options) {
+    url = AI.url(url);
     options = options || {};
     var headers = Object.assign({ 'Accept': 'application/json' }, options.headers || {});
     var body = options.body;
@@ -265,7 +274,7 @@
         if (!cred) { return; }
         var payload = serializeCredential(cred);
         var result = await AI.api('/auth/passkey/finish', { method: 'POST', body: payload });
-        window.location.href = result.redirect || '/chat';
+        window.location.href = result.redirect || AI.url('/chat');
       } catch (e) {
         if (e && e.name === 'NotAllowedError') { return; }
         showError(e.message || '通行密钥登录失败，请改用密码');
@@ -377,8 +386,8 @@
       else { setNotice(''); }
       var md = document.getElementById('export-md');
       var json = document.getElementById('export-json');
-      if (md) { md.href = '/export/' + id + '?format=md'; }
-      if (json) { json.href = '/export/' + id + '?format=json'; }
+      if (md) { md.href = AI.url('/export/' + id + '?format=md'); }
+      if (json) { json.href = AI.url('/export/' + id + '?format=json'); }
       renderMessages();
       localStorage.setItem('ai-last-session', String(id));
     }
@@ -654,7 +663,7 @@
       var content = '';
 
       try {
-        var res = await fetch(url, {
+        var res = await fetch(AI.url(url), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

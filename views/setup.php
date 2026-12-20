@@ -14,7 +14,7 @@
       <div class="flash <?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
     <?php endforeach; ?>
 
-    <form method="post" action="/setup">
+    <form method="post" action="<?= e(url('/setup')) ?>">
       <?= csrf_field() ?>
       <div class="field">
         <label for="password">密码（至少 12 位）</label>

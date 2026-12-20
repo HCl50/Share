@@ -1,7 +1,7 @@
 <?php
 /**
  * 应用引导：自动加载、配置、时区、错误处理。
- * 被 public/index.php 与 bin/*.php 共同引用。
+ * 被根目录 index.php 与 bin/*.php 共同引用。
  */
 
 use App\Core\Config;
@@ -65,6 +65,18 @@ function app_log($channel, $message, array $context = [])
 function e($value)
 {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/** 生成带子目录前缀的站内 URL（根目录部署时等价于原路径） */
+function url($path = '/')
+{
+    return \App\Core\Url::to($path);
+}
+
+/** 生成带子目录前缀的静态资源 URL（assets/ 位于项目根目录） */
+function asset($path)
+{
+    return \App\Core\Url::asset($path);
 }
 
 function csrf_field()

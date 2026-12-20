@@ -31,12 +31,12 @@ $defaultId = $defaultModel ? (int) $defaultModel['id'] : 0;
       <?php endforeach; ?>
     </div>
     <div class="sidebar-foot">
-      <a href="/admin/settings"><span class="ico">⚙</span><span class="hide-collapsed">设置</span></a>
-      <a href="/admin/models"><span class="ico">◈</span><span class="hide-collapsed">模型</span></a>
-      <a href="/admin/memories"><span class="ico">✦</span><span class="hide-collapsed">记忆</span></a>
-      <a href="/admin/passkeys"><span class="ico">⌘</span><span class="hide-collapsed">通行密钥</span></a>
-      <a href="/admin/appearance"><span class="ico">◐</span><span class="hide-collapsed">外观</span></a>
-      <a href="/admin/stats"><span class="ico">▤</span><span class="hide-collapsed">数据总览</span></a>
+      <a href="<?= e(url('/admin/settings')) ?>"><span class="ico">⚙</span><span class="hide-collapsed">设置</span></a>
+      <a href="<?= e(url('/admin/models')) ?>"><span class="ico">◈</span><span class="hide-collapsed">模型</span></a>
+      <a href="<?= e(url('/admin/memories')) ?>"><span class="ico">✦</span><span class="hide-collapsed">记忆</span></a>
+      <a href="<?= e(url('/admin/passkeys')) ?>"><span class="ico">⌘</span><span class="hide-collapsed">通行密钥</span></a>
+      <a href="<?= e(url('/admin/appearance')) ?>"><span class="ico">◐</span><span class="hide-collapsed">外观</span></a>
+      <a href="<?= e(url('/admin/stats')) ?>"><span class="ico">▤</span><span class="hide-collapsed">数据总览</span></a>
     </div>
   </aside>
   <div class="drawer-mask" id="drawer-mask"></div>

@@ -625,7 +625,7 @@
       }).join('');
       body.querySelectorAll('tr[data-session]').forEach(function (tr) {
         tr.addEventListener('click', function () {
-          window.location.href = '/chat?session=' + tr.getAttribute('data-session');
+          window.location.href = AI.url('/chat?session=' + tr.getAttribute('data-session'));
         });
       });
     }
@@ -690,7 +690,7 @@
         }
         if (res.ok && res.updated) {
           var refresh = document.createElement('a');
-          refresh.href = '/admin/settings';
+          refresh.href = AI.url('/admin/settings');
           refresh.className = 'btn btn-sm';
           refresh.style.marginLeft = '10px';
           refresh.textContent = '刷新页面';

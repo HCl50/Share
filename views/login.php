@@ -12,9 +12,9 @@
     <?php endforeach; ?>
     <div class="flash error" id="login-error" style="display:none"></div>
 
-    <form method="post" action="/login" autocomplete="on">
+    <form method="post" action="<?= e(url('/login')) ?>" autocomplete="on">
       <?= csrf_field() ?>
-      <input type="hidden" name="next" value="<?= e($next ?? '/chat') ?>">
+      <input type="hidden" name="next" value="<?= e($next ?? url('/chat')) ?>">
       <div class="field">
         <label for="password">密码</label>
         <!-- 没有账号名字段；autocomplete=webauthn 让支持的浏览器弹出通行密钥候选（Conditional UI） -->

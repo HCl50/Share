@@ -43,7 +43,7 @@
         <span class="badge">更新于 <?= e($settings['system_prompt_updated_at']) ?> UTC</span>
       <?php endif; ?>
     </h2>
-    <form method="post" action="/admin/settings/system-prompt">
+    <form method="post" action="<?= e(url('/admin/settings/system-prompt')) ?>">
       <?= csrf_field() ?>
       <div class="field">
         <textarea class="textarea" name="system_prompt" rows="8" required><?= e($settings['system_prompt']) ?></textarea>
@@ -55,7 +55,7 @@
 
   <section class="card">
     <h2>模型选择</h2>
-    <form method="post" action="/admin/settings/models">
+    <form method="post" action="<?= e(url('/admin/settings/models')) ?>">
       <?= csrf_field() ?>
       <div class="row">
         <div class="field">
@@ -93,7 +93,7 @@
 
   <section class="card">
     <h2>API 设置</h2>
-    <form method="post" action="/admin/settings/api">
+    <form method="post" action="<?= e(url('/admin/settings/api')) ?>">
       <?= csrf_field() ?>
       <div class="field">
         <label for="base_url">Base URL</label>
@@ -127,7 +127,7 @@
       已绑定 <?= (int) $passkeyCount ?> 枚通行密钥。
       <?php if ($apiKeyMasked === ''): ?>尚未配置 API Key。<?php endif; ?>
     </p>
-    <a class="btn" href="/admin/passkeys">管理通行密钥</a>
+    <a class="btn" href="<?= e(url('/admin/passkeys')) ?>">管理通行密钥</a>
   </section>
 
   <section class="card">

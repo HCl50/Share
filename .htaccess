@@ -1,0 +1,31 @@
+# =====================================================================
+# Apache 可选配置（项目根目录即运行目录，支持子文件夹部署）
+# Nginx 不读取本文件，请参考 README 的 Nginx 子目录部署配置
+# =====================================================================
+
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # 禁止直接访问内部目录与敏感文件
+  RewriteRule ^(src|views|migrations|bin|storage|vendor)(/|$) - [F,L]
+
+  # 动态路由统一交给 index.php
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_authz_core.c>
+  <FilesMatch "^\.">
+    Require all denied
+  </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+  <FilesMatch "^\.">
+    Order allow,deny
+    Deny from all
+  </FilesMatch>
+</IfModule>

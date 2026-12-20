@@ -14,6 +14,7 @@ use App\Core\Config;
 use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\Session;
+use App\Core\Url;
 use App\Core\View;
 
 class AuthController
@@ -143,7 +144,7 @@ class AuthController
         $payload = json_input();
         try {
             PasskeyAuth::finishAssertion($payload);
-            Response::json(['ok' => true, 'redirect' => '/chat']);
+            Response::json(['ok' => true, 'redirect' => Url::to('/chat')]);
         } catch (AuthException $e) {
             RateLimiter::record(false);
             Response::error($e->getMessage(), 'passkey_failed', 400);

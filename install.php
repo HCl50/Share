@@ -18,11 +18,38 @@ if (defined('AI_INSTALLER_BOOTED')) {
 }
 define('AI_INSTALLER_BOOTED', true);
 
-$INSTALL_ROOT = dirname(__DIR__);
+$INSTALL_ROOT = __DIR__;
 $INSTALL_STORAGE = $INSTALL_ROOT . '/storage';
 $INSTALL_ENV = $INSTALL_ROOT . '/.env';
 $INSTALL_LOCK = $INSTALL_STORAGE . '/install.lock';
 $INSTALL_MIGRATION = $INSTALL_ROOT . '/migrations/001_init.sql';
+
+/** 应用所在子目录，例如 /share；根目录部署返回空串 */
+function install_base_path()
+{
+    $script = isset($_SERVER['SCRIPT_NAME']) ? str_replace('\\', '/', (string) $_SERVER['SCRIPT_NAME']) : '';
+    $dir = rtrim(dirname($script), '/');
+    if ($dir === '.' || $dir === '/') {
+        return '';
+    }
+    if (substr($dir, -7) === '/public') {
+        $dir = substr($dir, 0, -7);
+    }
+    return $dir;
+}
+
+/** 带子目录前缀的站内链接 */
+function install_url($path = '/')
+{
+    $base = install_base_path();
+    $path = '/' . ltrim((string) $path, '/');
+    if ($path === '/') {
+        return $base === '' ? '/' : $base . '/';
+    }
+    return $base . $path;
+}
+
+$installBasePath = install_base_path();
 
 $installHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
@@ -31,7 +58,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_name('ai_install_session');
     @session_set_cookie_params([
         'lifetime' => 0,
-        'path' => '/',
+        'path' => $installBasePath === '' ? '/' : $installBasePath . '/',
         'secure' => $installHttps,
         'httponly' => true,
         'samesite' => 'Lax',
@@ -71,12 +98,13 @@ function install_log($message, array $context = [])
 
 function install_base_url()
 {
+    $base = install_base_path();
     $path = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/install', PHP_URL_PATH);
     $path = '/' . trim((string) $path, '/');
-    if ($path === '/install' || $path === '/install.php') {
-        return $path;
+    if ($path === $base . '/install' || $path === '/install') {
+        return $base . '/install';
     }
-    return '/install.php';
+    return $base . '/install.php';
 }
 
 function install_redirect($url)
@@ -256,7 +284,11 @@ function install_build_config(array $input)
             $scheme = strtolower($parts['scheme']);
             $host = strtolower($parts['host']);
             if (!empty($parts['path']) && $parts['path'] !== '/') {
-                $errors[] = 'APP_URL 请填写站点根地址，不要带子路径';
+                // 允许子目录部署，例如 https://example.com/share
+                $normPath = '/' . trim((string) $parts['path'], '/');
+                if (strpos($normPath, '..') !== false) {
+                    $errors[] = 'APP_URL 的子目录路径不能包含 ..';
+                }
             }
             if (!empty($parts['query']) || !empty($parts['fragment'])) {
                 $errors[] = 'APP_URL 不能包含查询参数或锚点';
@@ -411,7 +443,7 @@ function install_head($title, $step = null)
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title><?= install_h($title) ?> · 安装向导</title>
-<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="<?= install_h(install_url('/assets/app.css')) ?>">
 <style>
 .install-wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
 .install-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
@@ -495,7 +527,7 @@ function install_render_locked()
         <p class="hint">如确需重新安装，请先备份数据库与 <code>.env</code>，然后删除 <code>.env</code> 与 <code>storage/install.lock</code> 后再访问本页。</p>
       <?php endif; ?>
       <div class="card-actions">
-        <a class="btn btn-primary" href="/login">前往登录</a>
+        <a class="btn btn-primary" href="<?= install_h(install_url('/login')) ?>">前往登录</a>
       </div>
     </div>
     <?php
@@ -567,7 +599,7 @@ function install_render_step2(array $errors, array $warnings, array $form, $hasS
           <label for="app_url">站点地址 APP_URL</label>
           <input class="input" id="app_url" name="app_url" type="url" required
                  placeholder="https://chat.example.com" value="<?= install_h($form['app_url']) ?>">
-          <p class="hint">最终访问地址，不要带子路径；通行密钥的 origin 白名单与它保持一致。</p>
+          <p class="hint">最终访问地址，可带子目录（例如 https://example.com/share）；通行密钥的 origin 白名单只取协议与域名。</p>
         </div>
         <div class="row">
           <div class="field">
@@ -757,11 +789,11 @@ function install_render_done(array $result)
       <?php endif; ?>
       <p class="hint" style="margin-bottom:16px">
         下一步：登录后到「设置 → API」填写 Base URL 与 API Key，再到「模型」页添加模型或从 <code>/v1/models</code> 导入。<br>
-        出于安全考虑，建议安装完成后删除 <code>public/install.php</code>（或上传覆盖时不要包含它）。
+        出于安全考虑，建议安装完成后删除 <code>install.php</code>（或上传覆盖时不要包含它）。
       </p>
       <div class="card-actions">
-        <a class="btn btn-primary" href="/login">前往登录</a>
-        <a class="btn" href="/admin/settings">设置（登录后）</a>
+        <a class="btn btn-primary" href="<?= install_h(install_url('/login')) ?>">前往登录</a>
+        <a class="btn" href="<?= install_h(install_url('/admin/settings')) ?>">设置（登录后）</a>
       </div>
     </div>
     <?php
@@ -1055,7 +1087,7 @@ if (!$isPost) {
         $saved = isset($_SESSION['install_config']) && is_array($_SESSION['install_config']) ? $_SESSION['install_config'] : [];
         $scheme = $installHttps ? 'https' : 'http';
         $hostHeader = isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : 'localhost';
-        $defaultUrl = $scheme . '://' . $hostHeader;
+        $defaultUrl = $scheme . '://' . $hostHeader . install_base_path();
         $defaultHost = parse_url($defaultUrl, PHP_URL_HOST);
         $defaultHost = is_string($defaultHost) ? $defaultHost : 'localhost';
         $form = [

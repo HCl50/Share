@@ -56,13 +56,14 @@ $adminScripts = !empty($adminScripts);
   el.style.setProperty('--accent-soft', accentSoft(accent));
 })();
 </script>
-<link rel="stylesheet" href="/assets/app.css">
-<link rel="stylesheet" href="/assets/hljs.css">
-<script defer src="/assets/marked.min.js"></script>
-<script defer src="/assets/highlight.min.js"></script>
-<script defer src="/assets/app.js"></script>
+<script>window.AI_BASE = <?= json_encode(rtrim(url('/'), '/'), JSON_UNESCAPED_SLASHES) ?>;</script>
+<link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset('hljs.css')) ?>">
+<script defer src="<?= e(asset('marked.min.js')) ?>"></script>
+<script defer src="<?= e(asset('highlight.min.js')) ?>"></script>
+<script defer src="<?= e(asset('app.js')) ?>"></script>
 <?php if ($adminScripts): ?>
-<script defer src="/assets/admin.js"></script>
+<script defer src="<?= e(asset('admin.js')) ?>"></script>
 <?php endif; ?>
 </head>
 <body data-page="<?= e(isset($page) ? $page : '') ?>">

@@ -3,7 +3,7 @@
 /** @var array $filters */
 $labels = ['profile' => '档案', 'preference' => '偏好', 'fact' => '事实', 'project' => '项目', 'correction' => '纠正'];
 $queryBase = function ($page) use ($filters) {
-    return '/admin/memories?' . http_build_query([
+    return url('/admin/memories') . '?' . http_build_query([
         'category' => $filters['category'],
         'archived' => $filters['archived'],
         'q' => $filters['q'],
@@ -23,7 +23,7 @@ $totalPages = max(1, (int) ceil($total / max(1, $perPage)));
       <h2>筛选</h2>
       <button class="btn btn-primary" id="memory-add" type="button">+ 手动新增</button>
     </div>
-    <form method="get" action="/admin/memories" class="row" style="align-items:flex-end">
+    <form method="get" action="<?= e(url('/admin/memories')) ?>" class="row" style="align-items:flex-end">
       <div class="field" style="max-width:160px">
         <label>分类</label>
         <select class="input select" name="category">
@@ -79,7 +79,7 @@ $totalPages = max(1, (int) ceil($total / max(1, $perPage)));
             <td class="num"><?= (int) $m['use_count'] ?></td>
             <td class="num">
               <?php if (!empty($m['source_session_id'])): ?>
-                <a href="/chat?session=<?= (int) $m['source_session_id'] ?>">#<?= (int) $m['source_session_id'] ?></a>
+                <a href="<?= e(url('/chat?session=' . (int) $m['source_session_id'])) ?>">#<?= (int) $m['source_session_id'] ?></a>
               <?php else: ?>—<?php endif; ?>
             </td>
             <td style="white-space:nowrap">

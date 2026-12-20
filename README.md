@@ -75,41 +75,45 @@ composer install --no-dev --no-security-blocking --optimize-autoloader
 
 ### 2.1 网页安装向导（推荐）
 
-把**全部文件**（包含 `public/`、`src/`、`views/`、`migrations/`、`vendor/` 等）上传到服务器，将 Nginx 的 `root` 指向 `public/`，然后访问：
+本项目**不使用 `public/` 作为运行目录**，直接以项目根目录运行，支持部署在子文件夹，例如 `https://example.com/share/`。
+
+把**全部文件**（包含 `index.php`、`install.php`、`assets/`、`src/`、`views/`、`migrations/`、`vendor/` 等）上传到站点的一个子目录（如 `/var/www/html/share/`），然后访问：
 
 ```
-https://你的域名/install
+https://example.com/share/install
 ```
 
-（若 Nginx 未配置 `try_files ... /index.php`，也可以直接访问 `https://你的域名/install.php`。）
+（若 Nginx 未配置子目录 `try_files`，也可以直接访问 `https://example.com/share/install.php`。Nginx 配置见 2.3。）
 
 向导分四步完成配置：
 
 1. **环境检查**：PHP 版本、扩展、Argon2id、`vendor/`、目录写权限等；
-2. **站点与数据库**：填写 `APP_URL`、`RP_ID`、数据库连接；勾选后自动创建数据库，连接测试通过才进入下一步；
+2. **站点与数据库**：`APP_URL` 会自动带上当前子目录（如 `https://example.com/share`），填写 `RP_ID`、数据库连接；勾选后自动创建数据库，连接测试通过才进入下一步；
 3. **管理员密码**：设置至少 12 位的主人密码（Argon2id 哈希）；
 4. **执行安装**：自动建表（无 ngram 时自动降级）、写入管理员与默认 system prompt、生成 `.env`、写入 `storage/install.lock`。
 
 前提与注意事项：
 
 - 上传前请保证服务器上**没有旧的 `.env`**（本地开发的 `.env` 不要上传）；如果已经有 `.env` 或 `storage/install.lock`，安装向导会锁定并返回 403，避免覆盖生产配置；
-- 给 web 用户写权限：`chown -R www-data:www-data /var/www/ai-chat && chmod -R 775 /var/www/ai-chat/storage`；
+- 给 web 用户写权限：`chown -R www-data:www-data /var/www/html/share && chmod -R 775 /var/www/html/share/storage`；
 - 数据库账号需要建表权限；若勾选「自动创建数据库」，还需要 `CREATE` 权限；
-- 安装完成后建议删除 `public/install.php`（安装锁已能阻止再次进入）；
-- 安装完成后访问 `/login` 用刚设置的密码登录，再按下方步骤配置 API、模型与通行密钥。
+- `APP_URL` 必须包含子目录路径（如 `https://example.com/share`），`RP_ID` 是不带路径的裸域名（`example.com`），`TRUSTED_ORIGINS` 只写 `https://example.com`；
+- 因为运行目录就是项目根目录，**Nginx 必须禁止访问内部文件**（`.env`、`src/`、`views/`、`migrations/`、`bin/`、`storage/`、`vendor/` 等），详见 2.3；Apache 用户已自带 `.htaccess`；
+- 安装完成后建议删除 `install.php`（安装锁已能阻止再次进入）；
+- 安装完成后访问 `https://example.com/share/login` 用刚设置的密码登录，再按下方步骤配置 API、模型与通行密钥。
 
 ### 2.2 命令行部署（可选）
 
 ```bash
-# 1) 获取代码
-cd /var/www
-git clone <你的仓库地址> ai-chat
-cd ai-chat
+# 1) 获取代码（放到站点子目录，例如 /var/www/html/share）
+cd /var/www/html
+git clone <你的仓库地址> share
+cd share
 
 # 2) 依赖（通行密钥与 .env 解析）
 composer install --no-dev --optimize-autoloader
 
-# 3) 配置
+# 3) 配置（APP_URL 要带子目录，例如 https://example.com/share）
 cp .env.example .env
 chmod 640 .env
 php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'   # 写入 APP_ENCRYPTION_KEY
@@ -122,15 +126,15 @@ mysql -uroot -p ai_chat < migrations/001_init.sql
 php bin/setup.php
 
 # 6) 目录权限（PHP-FPM 用户需对仓库有写权限，在线更新才能覆盖代码）
-chown -R www-data:www-data /var/www/ai-chat
+chown -R www-data:www-data /var/www/html/share
 chmod -R 775 storage
 chmod 640 .env
 
-# 7) Nginx 指向 public/ 并重启
+# 7) Nginx 按 2.3 配置子目录 location 并重启
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-打开 `https://你的域名/login`，用刚设置的密码登录，然后：
+打开 `https://你的域名/你部署的子目录/login`，用刚设置的密码登录，然后：
 
 1. 「设置 → API」填 Base URL 与 API Key（加密入库）
 2. 「模型」页添加模型，或点「从 /v1/models 导入」
@@ -138,51 +142,59 @@ sudo nginx -t && sudo systemctl reload nginx
 4. 「设置」里编辑 system prompt
 5. 「通行密钥」页绑定 iPhone / MacBook
 
-### 2.3 Nginx 示例
+### 2.3 Nginx 示例（子目录部署）
+
+项目放在 `/var/www/html/share/`，通过 `https://example.com/share/` 访问；站点根仍是 `/var/www/html`，**不要**指向 `public/`：
 
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name chat.example.com;
+    server_name example.com;
 
-    ssl_certificate     /etc/letsencrypt/live/chat.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/chat.example.com/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
 
-    root /var/www/ai-chat/public;
+    root /var/www/html;      # 站点根目录，项目位于 /var/www/html/share
     index index.php;
 
-    # 拒绝 dotfile / 内部目录直访
-    location ~ /\.(?!well-known) { deny all; }
-    location ^~ /storage/ { deny all; }
-    location ^~ /src/ { deny all; }
-    location ^~ /views/ { deny all; }
-    location ^~ /migrations/ { deny all; }
-    location ^~ /bin/ { deny all; }
-    location ^~ /vendor/ { deny all; }
+    location ^~ /share/ {
+        # 拒绝内部文件与目录直访（运行目录是项目根，必须挡住）
+        location ~ ^/share/(\.env|\.git|src/|views/|migrations/|bin/|storage/|vendor/) { deny all; }
+        location ~ ^/share/\.(?!well-known) { deny all; }
 
-    # SSE：关闭缓冲，长超时
-    location /chat/ {
-        fastcgi_buffering off;
-        fastcgi_read_timeout 600s;
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
-        fastcgi_param PATH_INFO $uri;
-        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
-    }
+        # 静态资源
+        location ~* ^/share/assets/ {
+            try_files $uri =404;
+        }
 
-    location / {
-        try_files $uri $uri/ /index.php?$query_string;
-    }
+        # SSE：关闭缓冲，长超时
+        location ~ ^/share/chat/(complete|stop|regenerate)$ {
+            fastcgi_buffering off;
+            fastcgi_read_timeout 600s;
+            include fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME $document_root/share/index.php;
+            fastcgi_param SCRIPT_NAME /share/index.php;
+            fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        }
 
-    location ~ \.php$ {
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        location ~ \.php$ {
+            try_files $uri =404;
+            include fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME $document_root/share$fastcgi_script_name;
+            fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        }
+
+        try_files $uri $uri/ /share/index.php?$query_string;
     }
 }
 ```
 
-> 若前面还有 CDN / 反代，也要关闭响应缓冲（`proxy_buffering off;`），否则流式会被攒包。
+要点：
+
+- `/share` 换成你的子目录名；`try_files ... /share/index.php?$query_string;` 负责把 `/share/chat`、`/share/login`、`/share/install` 等路由交给入口；
+- 禁止内部目录的正则必须保留，否则 `.env` 等文件可能被直接下载；
+- 若前面还有 CDN / 反代，SSE 路径也要关闭缓冲（`proxy_buffering off;`），否则流式会被攒包；
+- 使用 Apache 时项目根目录已带 `.htaccess`（需开启 `AllowOverride`），同样禁止访问内部目录并路由到 `index.php`。
 
 ### 2.4 本地开发
 
@@ -192,10 +204,10 @@ cp .env.example .env
 # RP_ID=localhost
 # TRUSTED_ORIGINS=http://localhost:8000
 # APP_ENCRYPTION_KEY=...
-php -S localhost:8000 -t public
+php -S localhost:8000 -t .
 ```
 
-本机 `localhost` 允许 http 下使用通行密钥；公网 http 只能密码登录。
+本机 `localhost` 允许 http 下使用通行密钥；公网 http 只能密码登录。若要在本地模拟子目录（如 `http://localhost:8000/share/`），把项目放到 `share/` 子目录并用 `php -S localhost:8000 -t .` 启动，`APP_URL` 写 `http://localhost:8000/share` 即可。
 
 ### 2.5 在线更新（设置 → 检查更新）
 
@@ -229,10 +241,10 @@ bash bin/update.sh
 
 - WebAuthn 绑定在**域名**上（rpId）。域名一旦变化，已绑定的通行密钥全部失效。
 - 公网必须 HTTPS；`http://` 会导致浏览器拒绝注册/断言。
-- `APP_URL`、`RP_ID`、`TRUSTED_ORIGINS` 必须与最终访问地址一致：
-  - `APP_URL=https://chat.example.com`
-  - `RP_ID=chat.example.com`（裸域名，不带端口）
-  - `TRUSTED_ORIGINS=https://chat.example.com`
+- `APP_URL`、`RP_ID`、`TRUSTED_ORIGINS` 必须与最终访问地址一致（子目录部署示例）：
+  - `APP_URL=https://example.com/share`（含子目录路径）
+  - `RP_ID=example.com`（裸域名，不带端口与路径）
+  - `TRUSTED_ORIGINS=https://example.com`（只写协议与域名，不带子目录）
 - `signCount` 回退或不变（首次除外）→ 该密钥标记为「可疑」，登录会被拒绝，必须用密码登录后在「通行密钥」页点「密码复核」清除。
 
 ---
@@ -308,12 +320,12 @@ system_prompt → [记忆] 长期记忆块 → [前情提要] 滚动摘要 → �
 ## 6. 目录结构
 
 ```
-public/
-  index.php                 唯一入口与路由表
-  install.php               网页安装向导（/install，安装完成后自动锁定）
-  assets/                   app.css / app.js / admin.js / marked / highlight / hljs.css
+index.php                   唯一入口与路由表（项目根目录即运行目录）
+install.php                 网页安装向导（/install，安装完成后自动锁定）
+assets/                     app.css / app.js / admin.js / marked / highlight / hljs.css
+.htaccess                   Apache 子目录部署（禁内部目录 + 路由到 index.php）
 src/
-  Core/                     Config DB Session CSRF Sodium Router Response View bootstrap
+  Core/                     Config DB Session CSRF Sodium Router Response View Url bootstrap
   Auth/                     OwnerAuth PasswordAuth PasskeyAuth RateLimiter CounterGuard
   Chat/                     ChatService StreamController CompactService TokenEstimator
   Memory/                   MemoryService Extractor Deduper Retriever Reranker
@@ -324,6 +336,7 @@ views/                      login setup chat admin/*
 migrations/001_init.sql
 bin/                        setup.php reset-password.php update.sh（在线更新）
 storage/                    logs/ sessions/（Nginx 禁访）
+.env                        运行配置（install.php 生成，禁止上传与提交）
 ```
 
 ### 6.1 数据表
