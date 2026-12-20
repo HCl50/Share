@@ -35,7 +35,14 @@
     function persist() {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(function () {
-        AI.api('/admin/appearance', { method: 'POST', body: current }).catch(function (e) {
+        AI.api('/admin/appearance', {
+          method: 'POST',
+          body: {
+            theme_preset: current.preset,
+            theme_mode: current.mode,
+            accent_color: current.accent
+          }
+        }).catch(function (e) {
           console.error(e);
         });
       }, 180);
@@ -53,7 +60,7 @@
     function selectMode(mode) {
       current.mode = mode;
       AI.saveTheme(current, true);
-      document.querySelectorAll('[data-mode]').forEach(function (btn) {
+      document.querySelectorAll('.mode-seg button[data-mode]').forEach(function (btn) {
         btn.classList.toggle('active', btn.getAttribute('data-mode') === mode);
       });
       persist();
@@ -63,7 +70,7 @@
       card.classList.toggle('selected', card.getAttribute('data-preset') === current.preset);
       card.addEventListener('click', function () { selectPreset(card.getAttribute('data-preset')); });
     });
-    document.querySelectorAll('[data-mode]').forEach(function (btn) {
+    document.querySelectorAll('.mode-seg button[data-mode]').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-mode') === current.mode);
       btn.addEventListener('click', function () { selectMode(btn.getAttribute('data-mode')); });
     });
