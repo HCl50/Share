@@ -1103,7 +1103,7 @@
           }
         }
       } catch (e) {
-        if (isCurrent() && e.name !== 'AbortError') {
+        if (isCurrent() && !doneHandled && e.name !== 'AbortError') {
           setNotice(e.message || '网络异常，请重试');
         }
       } finally {

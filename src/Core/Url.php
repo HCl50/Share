@@ -81,7 +81,10 @@ class Url
         if (is_file($file)) {
             $mtime = @filemtime($file);
             if ($mtime) {
-                $url .= '?v=' . $mtime;
+                $version = (string) $mtime;
+                $size = @filesize($file);
+                if ($size) { $version .= '-' . $size; }
+                $url .= '?v=' . $version;
             }
         }
         return $url;

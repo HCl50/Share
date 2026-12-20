@@ -232,6 +232,11 @@ class ChatService
             // 给标题模型足够的时间与输出额度（部分推理模型需要更多 tokens 才会产出正文）
             $res = OpenAIClient::completeWithModel($titleModel, $system, $user, 30, 1024, false);
             $raw = trim((string) ($res['content'] ?? ''));
+            if ($raw === '') {
+                // 推理模型可能把额度全部用于思考，放宽额度再试一次
+                $res = OpenAIClient::completeWithModel($titleModel, $system, $user, 30, 2048, false);
+                $raw = trim((string) ($res['content'] ?? ''));
+            }
             $raw = preg_replace('/^["\'「『《]+|["\'」』》]+$/u', '', $raw);
             $raw = preg_replace('/[\r\n]+/u', ' ', (string) $raw);
             $title = trim((string) $raw, " \t\n\r\0\x0B。.!！?？:：");
