@@ -7,6 +7,14 @@
  *   登录守卫（/chat、/admin）→ 路由
  */
 
+// 安装向导需要在 bootstrap/数据库检查之前接管，否则未配置 .env 时无法进入 /install
+$earlyPath = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
+$earlyPath = '/' . trim((string) $earlyPath, '/');
+if (($earlyPath === '/install' || $earlyPath === '/install.php') && is_file(__DIR__ . '/install.php')) {
+    require __DIR__ . '/install.php';
+    exit;
+}
+
 require dirname(__DIR__) . '/src/Core/bootstrap.php';
 
 use App\Admin\AuthController;

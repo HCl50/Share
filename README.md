@@ -1,4 +1,4 @@
-# 私人 AI 聊天站 · V1.0 Beta 1
+# 私人 AI 聊天站 · V1.0 Beta 2
 
 单人自用的私人 AI 聊天站：一个主人、一个密码或一枚通行密钥、纯文本对话、全局长期记忆、流式输出、主题系统、数据总览。
 
@@ -73,6 +73,33 @@ composer install --no-dev --no-security-blocking --optimize-autoloader
 
 ## 2. 部署步骤
 
+### 2.1 网页安装向导（推荐）
+
+把**全部文件**（包含 `public/`、`src/`、`views/`、`migrations/`、`vendor/` 等）上传到服务器，将 Nginx 的 `root` 指向 `public/`，然后访问：
+
+```
+https://你的域名/install
+```
+
+（若 Nginx 未配置 `try_files ... /index.php`，也可以直接访问 `https://你的域名/install.php`。）
+
+向导分四步完成配置：
+
+1. **环境检查**：PHP 版本、扩展、Argon2id、`vendor/`、目录写权限等；
+2. **站点与数据库**：填写 `APP_URL`、`RP_ID`、数据库连接；勾选后自动创建数据库，连接测试通过才进入下一步；
+3. **管理员密码**：设置至少 12 位的主人密码（Argon2id 哈希）；
+4. **执行安装**：自动建表（无 ngram 时自动降级）、写入管理员与默认 system prompt、生成 `.env`、写入 `storage/install.lock`。
+
+前提与注意事项：
+
+- 上传前请保证服务器上**没有旧的 `.env`**（本地开发的 `.env` 不要上传）；如果已经有 `.env` 或 `storage/install.lock`，安装向导会锁定并返回 403，避免覆盖生产配置；
+- 给 web 用户写权限：`chown -R www-data:www-data /var/www/ai-chat && chmod -R 775 /var/www/ai-chat/storage`；
+- 数据库账号需要建表权限；若勾选「自动创建数据库」，还需要 `CREATE` 权限；
+- 安装完成后建议删除 `public/install.php`（安装锁已能阻止再次进入）；
+- 安装完成后访问 `/login` 用刚设置的密码登录，再按下方步骤配置 API、模型与通行密钥。
+
+### 2.2 命令行部署（可选）
+
 ```bash
 # 1) 获取代码
 cd /var/www
@@ -111,7 +138,7 @@ sudo nginx -t && sudo systemctl reload nginx
 4. 「设置」里编辑 system prompt
 5. 「通行密钥」页绑定 iPhone / MacBook
 
-### 2.1 Nginx 示例
+### 2.3 Nginx 示例
 
 ```nginx
 server {
@@ -157,7 +184,7 @@ server {
 
 > 若前面还有 CDN / 反代，也要关闭响应缓冲（`proxy_buffering off;`），否则流式会被攒包。
 
-### 2.2 本地开发
+### 2.4 本地开发
 
 ```bash
 cp .env.example .env
@@ -170,7 +197,7 @@ php -S localhost:8000 -t public
 
 本机 `localhost` 允许 http 下使用通行密钥；公网 http 只能密码登录。
 
-### 2.3 在线更新（设置 → 检查更新）
+### 2.5 在线更新（设置 → 检查更新）
 
 设置页「版本与更新」会显示当前运行的提交（7 位短哈希，例如 `e51df52`），点击「检查更新」会请求 `POST /admin/settings/update`，由 PHP 以 `proc_open` 调用 `bin/update.sh`：
 
@@ -283,6 +310,7 @@ system_prompt → [记忆] 长期记忆块 → [前情提要] 滚动摘要 → �
 ```
 public/
   index.php                 唯一入口与路由表
+  install.php               网页安装向导（/install，安装完成后自动锁定）
   assets/                   app.css / app.js / admin.js / marked / highlight / hljs.css
 src/
   Core/                     Config DB Session CSRF Sodium Router Response View bootstrap
@@ -329,8 +357,11 @@ storage/                    logs/ sessions/（Nginx 禁访）
 **Q：点「检查更新」提示无法更新？**
 多数是服务器禁用了 `proc_open`，或 PHP-FPM 用户对项目目录 / `.git` 没有写权限。按上面的「在线更新」说明处理，或直接登录服务器执行 `bash bin/update.sh`。
 
+**Q：访问 `/install` 提示已锁定？**
+检测到 `storage/install.lock` 或已有 `.env` 时会自动锁定。若确需重装，请先备份数据库与 `.env`，然后删除 `.env` 与 `storage/install.lock` 再访问。
+
 ---
 
 ## 8. 版本
 
-**V1.0 Beta 1**
+**V1.0 Beta 2**
