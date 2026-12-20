@@ -579,6 +579,7 @@
       pressStartX: 0,
       pressStartY: 0,
       longPressAt: 0,
+      suppressUserClick: false,
       thinkingTimer: null
     };
 
@@ -876,12 +877,17 @@
     }
 
     async function editMessage(id) {
+      if (state.streaming) { return; }
+      if (Number(id) !== latestUserMessageId()) {
+        AI.toast('只能编辑最近一条消息');
+        return;
+      }
       var msg = state.messages.find(function (m) { return m.id === id; });
       if (!msg) { return; }
       var content = await AI.prompt('编辑消息', msg.content, {
-        message: '会创建新分支，旧分支保留',
+        message: '仅支持编辑最近一条消息，保存后将重新发送',
         multiline: true,
-        confirmText: '保存并重新生成'
+        confirmText: '重新发送'
       });
       if (content === null || content.trim() === '') { return; }
       try {
@@ -953,12 +959,11 @@
         return;
       }
 
-      // 乐观渲染：挂到当前活动分支的叶子后面
+      // 乐观渲染：只挂用户消息，AI 占位由 renderThinking 单独创建，避免出现两个空气泡
       var path = buildPath();
       var parentId = path.length ? path[path.length - 1].id : null;
       var tempUser = { id: -Date.now(), parent_id: parentId, role: 'user', content: text, created_at: new Date().toISOString() };
-      var tempAi = { id: -Date.now() - 1, parent_id: tempUser.id, role: 'assistant', content: '', created_at: new Date().toISOString() };
-      state.messages.push(tempUser, tempAi);
+      state.messages.push(tempUser);
       renderMessages();
       renderThinking();
 
@@ -975,16 +980,17 @@
     function renderThinking() {
       var thread = els.messages.querySelector('.thread');
       if (!thread) { return; }
+      var baseLabel = state.deepThinking ? '正在深度思考…' : '正在思考…';
       var node = document.createElement('div');
       node.className = 'msg assistant';
       node.id = 'thinking-placeholder';
-      node.innerHTML = '<div class="meta">助手</div><div class="thinking"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span id="thinking-text">正在思考…</span></div>';
+      node.innerHTML = '<div class="body"><div class="thinking"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span id="thinking-text">' + baseLabel + '</span></div></div>';
       thread.appendChild(node);
       scrollToBottom();
       var started = performance.now();
       state.thinkingTimer = setInterval(function () {
         var el = document.getElementById('thinking-text');
-        if (el) { el.textContent = '正在思考… ' + ((performance.now() - started) / 1000).toFixed(1) + 's'; }
+        if (el) { el.textContent = baseLabel + ' ' + ((performance.now() - started) / 1000).toFixed(1) + 's'; }
       }, 120);
       state.thinkingStart = started;
     }
@@ -997,7 +1003,18 @@
       if (node) { node.id = ''; }
     }
 
+    function applySessionTitle(title, sessionId) {
+      if (!title) { return; }
+      var tid = Number(sessionId || state.sessionId);
+      if (!tid) { return; }
+      var current = state.sessions.find(function (s) { return Number(s.id) === tid; });
+      if (current) { current.title = title; renderSessions(); }
+      if (tid === state.sessionId && els.title) { els.title.textContent = title; }
+    }
+
     async function stream(url, payload) {
+      var seq = ++state.streamSeq;
+      function isCurrent() { return state.streamSeq === seq; }
       setStreaming(true);
       setNotice('');
       var controller = new AbortController();
@@ -1005,6 +1022,7 @@
       var aiNode = null;
       var buffer = '';
       var content = '';
+      var doneHandled = false;
 
       try {
         var res = await fetch(AI.url(url), {
@@ -1031,7 +1049,7 @@
         if (streamingNode) {
           // 占位转为真正的内容节点
           aiNode = streamingNode;
-          aiNode.innerHTML = '<div class="meta">助手 · 生成中</div><div class="body streaming-cursor"><div class="md"></div></div>';
+          aiNode.innerHTML = '<div class="body streaming-cursor"><div class="md"></div></div>';
         }
         var bodyEl = aiNode ? aiNode.querySelector('.md') : null;
 
@@ -1054,20 +1072,27 @@
               if (obj.session_id) { state.sessionId = Number(obj.session_id); }
               if (obj.notice) { setNotice(obj.notice); }
             } else if (evt === 'first_token') {
-              var metaEl = aiNode ? aiNode.querySelector('.meta') : null;
-              if (metaEl) { metaEl.textContent = '助手 · 首字 ' + obj.first_token_ms + 'ms'; }
               if (state.thinkingTimer) { clearInterval(state.thinkingTimer); state.thinkingTimer = null; }
             } else if (evt === 'notice') {
               setNotice(obj.notice || '');
             } else if (evt === 'error') {
               setNotice((obj.error && obj.error.message) || '生成失败');
             } else if (evt === 'done') {
+              doneHandled = true;
               stopThinking();
-              if (obj.session_title && state.sessionId) {
-                var current = state.sessions.find(function (s) { return Number(s.id) === state.sessionId; });
-                if (current) { current.title = obj.session_title; renderSessions(); }
-                if (els.title) { els.title.textContent = obj.session_title; }
+              if (obj.session_title) { applySessionTitle(obj.session_title, obj.session_id); }
+              if (isCurrent()) {
+                // 立刻解锁输入框与发送按钮，不等后续标题生成或记忆后处理
+                setStreaming(false);
+                state.abort = null;
+                try {
+                  await refreshMessages();
+                  await refreshSessions();
+                } catch (e) { /* ignore */ }
               }
+              // 继续读取流，等待后端在 done 之后单独推送的 title 事件
+            } else if (evt === 'title') {
+              if (obj.session_title) { applySessionTitle(obj.session_title, obj.session_id); }
             } else if (obj.delta !== undefined) {
               content += obj.delta;
               if (bodyEl) {
@@ -1078,16 +1103,22 @@
           }
         }
       } catch (e) {
-        if (e.name !== 'AbortError') { setNotice(e.message || '网络异常，请重试'); }
+        if (isCurrent() && e.name !== 'AbortError') {
+          setNotice(e.message || '网络异常，请重试');
+        }
       } finally {
-        stopThinking();
-        setStreaming(false);
-        state.abort = null;
-        try {
-          await refreshMessages();
-          await refreshSessions();
-        } catch (e) { /* ignore */ }
-        if (els.input) { els.input.focus(); }
+        if (isCurrent()) {
+          stopThinking();
+          setStreaming(false);
+          state.abort = null;
+          if (!doneHandled) {
+            try {
+              await refreshMessages();
+              await refreshSessions();
+            } catch (e) { /* ignore */ }
+          }
+          if (els.input) { els.input.focus(); }
+        }
       }
     }
 
@@ -1143,6 +1174,7 @@
       if (!els.sessionMenu) { return; }
       var s = sessionById(id);
       if (!s) { return; }
+      closeMessageMenu();
       state.menuSessionId = Number(id);
       var pinned = Number(s.pinned) === 1;
       els.sessionMenu.innerHTML =
@@ -1169,6 +1201,30 @@
       }
       els.sessionMenu.style.left = left + 'px';
       els.sessionMenu.style.top = top + 'px';
+    }
+
+    function openMessageMenu(id, x, y) {
+      if (!els.messageMenu) { return; }
+      var msg = state.messages.find(function (m) { return Number(m.id) === Number(id); });
+      if (!msg || msg.role !== 'user') { return; }
+      state.menuMessageId = Number(id);
+      els.messageMenu.innerHTML =
+        '<button type="button" class="ctx-item" data-msg-act="copy">' + AI.icon('copy') + '<span>复制</span></button>'
+        + '<button type="button" class="ctx-item" data-msg-act="edit">' + AI.icon('edit') + '<span>编辑</span></button>'
+        + '<button type="button" class="ctx-item danger" data-msg-act="delete">' + AI.icon('trash') + '<span>删除</span></button>';
+      els.messageMenu.hidden = false;
+      closeSessionMenu();
+      closeModelMenu();
+      var menuWidth = els.messageMenu.offsetWidth || 160;
+      var menuHeight = els.messageMenu.offsetHeight || 130;
+      var left = Math.min(x, window.innerWidth - menuWidth - 8);
+      left = Math.max(8, left);
+      var top = y + 8;
+      if (top + menuHeight > window.innerHeight - 8) {
+        top = Math.max(8, y - menuHeight - 8);
+      }
+      els.messageMenu.style.left = left + 'px';
+      els.messageMenu.style.top = top + 'px';
     }
 
     async function handleSessionMenuAction(id, act) {
@@ -1240,6 +1296,7 @@
       els.modelTrigger.addEventListener('click', function (e) {
         e.stopPropagation();
         closeSessionMenu();
+        closeMessageMenu();
         var openNow = els.modelMenu.hidden;
         els.modelMenu.hidden = !openNow;
         els.modelTrigger.setAttribute('aria-expanded', openNow ? 'true' : 'false');
@@ -1286,6 +1343,7 @@
         var item = e.target.closest('.session-item');
         if (item) {
           closeSessionMenu();
+          closeMessageMenu();
           closeModelMenu();
           openSession(Number(item.getAttribute('data-id')));
           app.classList.remove('drawer-open');
@@ -1312,19 +1370,38 @@
         handleSessionMenuAction(sid, act);
       });
     }
+    if (els.messageMenu) {
+      els.messageMenu.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var btn = e.target.closest('[data-msg-act]');
+        if (!btn) { return; }
+        var act = btn.getAttribute('data-msg-act');
+        var mid = state.menuMessageId;
+        closeMessageMenu();
+        if (act === 'copy') { copyMessage(mid); }
+        else if (act === 'delete') { deleteMessage(mid); }
+        else if (act === 'edit') {
+          if (Number(mid) === latestUserMessageId()) { editMessage(mid); }
+          else { AI.toast('只能编辑最近一条消息'); }
+        }
+      });
+    }
     document.addEventListener('click', function () {
       closeModelMenu();
       closeSessionMenu();
+      closeMessageMenu();
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         closeModelMenu();
         closeSessionMenu();
+        closeMessageMenu();
       }
     });
     window.addEventListener('resize', function () {
       closeModelMenu();
       closeSessionMenu();
+      closeMessageMenu();
     });
 
     var newBtn = document.getElementById('new-session');
@@ -1345,6 +1422,75 @@
       els.messages.addEventListener('scroll', function () {
         var nearBottom = els.messages.scrollHeight - els.messages.scrollTop - els.messages.clientHeight < 80;
         state.autoScroll = nearBottom;
+      });
+
+      // 用户消息：单击进入编辑（仅最近一条），长按弹出复制/编辑/删除菜单
+      els.messages.addEventListener('click', function (e) {
+        if (state.suppressUserClick) {
+          state.suppressUserClick = false;
+          return;
+        }
+        if (Date.now() - (state.longPressAt || 0) < 700) { return; }
+        if (e.target.closest('button, a')) { return; }
+        var userEl = e.target.closest('.msg.user');
+        if (!userEl) { return; }
+        var mid = Number(userEl.getAttribute('data-id') || 0);
+        if (mid <= 0 || state.streaming) { return; }
+        if (mid === latestUserMessageId()) { editMessage(mid); }
+        else { AI.toast('只能编辑最近一条消息'); }
+      });
+
+      els.messages.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) { return; }
+        state.suppressUserClick = false;
+        if (e.target.closest('button, a')) { return; }
+        var userEl = e.target.closest('.msg.user');
+        if (!userEl) { return; }
+        var mid = Number(userEl.getAttribute('data-id') || 0);
+        if (mid <= 0) { return; }
+        var px = e.clientX;
+        var py = e.clientY;
+        if (state.pressTimer) { clearTimeout(state.pressTimer); }
+        state.pressStartX = px;
+        state.pressStartY = py;
+        state.pressMsgId = mid;
+        state.pressTimer = setTimeout(function () {
+          state.pressTimer = null;
+          if (!document.body.contains(userEl)) { return; }
+          state.longPressAt = Date.now();
+          state.suppressUserClick = true;
+          openMessageMenu(mid, px, py);
+        }, 520);
+      });
+
+      els.messages.addEventListener('pointermove', function (e) {
+        if (!state.pressTimer) { return; }
+        if (Math.abs(e.clientX - state.pressStartX) > 10 || Math.abs(e.clientY - state.pressStartY) > 10) {
+          clearTimeout(state.pressTimer);
+          state.pressTimer = null;
+        }
+      });
+
+      function cancelUserPress() {
+        if (state.pressTimer) {
+          clearTimeout(state.pressTimer);
+          state.pressTimer = null;
+        }
+      }
+      els.messages.addEventListener('pointerup', cancelUserPress);
+      els.messages.addEventListener('pointercancel', cancelUserPress);
+
+      els.messages.addEventListener('contextmenu', function (e) {
+        if (e.target.closest('button, a')) { return; }
+        var userEl = e.target.closest('.msg.user');
+        if (!userEl) { return; }
+        e.preventDefault();
+        cancelUserPress();
+        var mid = Number(userEl.getAttribute('data-id') || 0);
+        if (mid <= 0) { return; }
+        state.longPressAt = Date.now();
+        state.suppressUserClick = true;
+        openMessageMenu(mid, e.clientX, e.clientY);
       });
     }
 

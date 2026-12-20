@@ -128,6 +128,14 @@ class ChatController
             Response::error('只能编辑用户消息', 'invalid_message', 422);
             return;
         }
+        $latestUserId = (int) DB::scalar(
+            "SELECT MAX(id) FROM messages WHERE session_id = ? AND role = 'user'",
+            [(int) $row['session_id']]
+        );
+        if ((int) $id !== $latestUserId) {
+            Response::error('只能编辑最近一条消息', 'invalid_message', 422);
+            return;
+        }
         $input = json_input();
         $content = trim((string) ($input['content'] ?? ''));
         if ($content === '') {
